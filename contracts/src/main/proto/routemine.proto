@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package routemine.v1;
+option java_multiple_files = true;
+option java_package = "com.routemine.contracts.v1";
+
+import "google/protobuf/timestamp.proto";
+
+service Routing {
+  rpc Optimize(OptimizeRequest) returns (OptimizeResponse);
+}
+
+message Point {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+message Parcel {
+  string delivery_id = 1;
+  int64 weight_grams = 2;
+  Point pickup = 3;
+  Point dropoff = 4;
+}
+
+message OptimizeRequest {
+  Point start = 1;
+  int64 capacity_grams = 2;
+  repeated Parcel parcels = 3;
+}
+
+enum StopKind {
+  STOP_KIND_UNSPECIFIED = 0;
+  PICKUP = 1;
+  DROPOFF = 2;
+}
+
+message PlannedStop {
+  string delivery_id = 1;
+  StopKind kind = 2;
+  Point location = 3;
+  int64 distance_from_previous_meters = 4;
+}
+
+message PlannedRoute {
+  repeated PlannedStop stops = 1;
+  int64 total_distance_meters = 2;
+}
+
+enum RouteRejection {
+  ROUTE_REJECTION_UNSPECIFIED = 0;
+  CAPACITY_EXCEEDED = 1;
+}
+
+message OptimizeResponse {
+  oneof result {
+    PlannedRoute route = 1;
+    RouteRejection rejection = 2;
+  }
+}
+
+service Tracking {
+  rpc GetDeliveryHistory(GetDeliveryHistoryRequest) returns (GetDeliveryHistoryResponse);
+}
+
+message GetDeliveryHistoryRequest {
+  string delivery_id = 1;
+}
+
+message DeliveryStatusEvent {
+  int64 event_id = 1;
+  string delivery_id = 2;
+  optional string from_status = 3;
+  string to_status = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+}
+
+message GetDeliveryHistoryResponse {
+  repeated DeliveryStatusEvent events = 1;
+}
