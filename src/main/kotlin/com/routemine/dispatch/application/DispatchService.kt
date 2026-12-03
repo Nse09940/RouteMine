@@ -17,8 +17,7 @@ class DispatchService(
 ) {
     @Transactional
     fun assign(deliveryId: UUID, courierId: UUID, actorUserId: UUID) {
-        couriers.lockCourier(courierId)
-        val courier = couriers.requireAvailable(courierId)
+        val courier = couriers.lockAvailable(courierId)
         if (routes.hasActiveRoute(courierId)) {
             throw ConflictException("COURIER_HAS_ACTIVE_ROUTE", "Courier already has an active route")
         }

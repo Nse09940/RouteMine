@@ -53,17 +53,13 @@ class CourierService(
         return couriers.saveShift(shift.copy(endedAt = clock.instant()))
     }
 
-    @Transactional(readOnly = true)
-    override fun getCourier(id: UUID): Courier = couriers.findById(id)
-        ?: throw NotFoundException("COURIER_NOT_FOUND", "Courier $id was not found")
-
     @Transactional
     override fun lockCourier(id: UUID): Courier = couriers.lockById(id)
         ?: throw NotFoundException("COURIER_NOT_FOUND", "Courier $id was not found")
 
-    @Transactional(readOnly = true)
-    override fun requireAvailable(id: UUID): Courier {
-        val courier = getCourier(id)
+    @Transactional
+    override fun lockAvailable(id: UUID): Courier {
+        val courier = lockCourier(id)
         if (couriers.findOpenShift(id) == null) {
             throw ConflictException("COURIER_NOT_AVAILABLE", "Courier does not have an open shift")
         }

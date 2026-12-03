@@ -12,6 +12,14 @@ interface SpringDataDeliveryRepository : JpaRepository<DeliveryEntity, UUID> {
     fun findAllByStatusOrderByCreatedAtDesc(status: DeliveryStatus): List<DeliveryEntity>
     fun findAllByOrderByCreatedAtDesc(): List<DeliveryEntity>
     fun findAllByAssignedCourierIdOrderByCreatedAtDesc(courierId: UUID): List<DeliveryEntity>
+    fun existsByAssignedCourierIdAndStatusIn(courierId: UUID, statuses: Set<DeliveryStatus>): Boolean
+    fun findAllByRoutePlanId(routePlanId: UUID): List<DeliveryEntity>
+
+    @Query("select d.weightGrams from DeliveryEntity d where d.assignedCourierId = :courierId and d.status in :statuses")
+    fun findWeights(
+        @Param("courierId") courierId: UUID,
+        @Param("statuses") statuses: Set<DeliveryStatus>,
+    ): List<Long>
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from DeliveryEntity d where d.id in :ids order by d.id")

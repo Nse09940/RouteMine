@@ -1,6 +1,6 @@
-package com.routemine.identity.application
+package com.routemine.identity.config
 
-import com.routemine.identity.config.BootstrapProperties
+import com.routemine.identity.application.AuthService
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
 import org.springframework.stereotype.Component

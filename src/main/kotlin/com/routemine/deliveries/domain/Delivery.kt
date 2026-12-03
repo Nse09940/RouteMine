@@ -5,15 +5,21 @@ import com.routemine.common.error.BusinessRuleException
 import java.time.Instant
 import java.util.UUID
 
-enum class DeliveryStatus {
+enum class DeliveryStatus(val isTerminal: Boolean = false) {
     CREATED,
     ASSIGNED,
     PICKED_UP,
     IN_TRANSIT,
-    DELIVERED,
-    CANCELLED,
-    PICKUP_FAILED,
+    DELIVERED(isTerminal = true),
+    CANCELLED(isTerminal = true),
+    PICKUP_FAILED(isTerminal = true),
     DELIVERY_FAILED,
+    RETURNED(isTerminal = true);
+
+    companion object {
+        val carrying = setOf(PICKED_UP, IN_TRANSIT, DELIVERY_FAILED)
+        val unfinishedAssignments = carrying + ASSIGNED
+    }
 }
 
 data class Delivery(
@@ -59,10 +65,11 @@ data class Delivery(
             )
             DeliveryStatus.PICKED_UP -> setOf(DeliveryStatus.IN_TRANSIT)
             DeliveryStatus.IN_TRANSIT -> setOf(DeliveryStatus.DELIVERED, DeliveryStatus.DELIVERY_FAILED)
+            DeliveryStatus.DELIVERY_FAILED -> setOf(DeliveryStatus.RETURNED)
             DeliveryStatus.DELIVERED,
             DeliveryStatus.CANCELLED,
             DeliveryStatus.PICKUP_FAILED,
-            DeliveryStatus.DELIVERY_FAILED,
+            DeliveryStatus.RETURNED,
             -> emptySet()
         }
         if (target !in allowed) {

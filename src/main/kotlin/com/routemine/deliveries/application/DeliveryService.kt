@@ -84,7 +84,11 @@ class DeliveryService(
     }
 
     @Transactional
-    fun cancel(id: UUID, actorUserId: UUID): Delivery = transition(id, DeliveryStatus.CANCELLED, actorUserId)
+    fun cancel(id: UUID, actorUserId: UUID): Delivery {
+        val current = find(id)
+        val cancelled = current.transitionTo(DeliveryStatus.CANCELLED, clock.instant())
+        return saveTransition(current.status, cancelled, actorUserId)
+    }
 
     @Transactional(noRollbackFor = [ConfirmationCodeException::class])
     fun courierTransition(id: UUID, target: DeliveryStatus, courierId: UUID, actorUserId: UUID, code: String? = null): Delivery {
@@ -95,25 +99,23 @@ class DeliveryService(
         if (current.assignedCourierId != courierId) {
             throw ForbiddenException("DELIVERY_NOT_ASSIGNED", "Delivery is not assigned to the current courier")
         }
-        current.transitionTo(target, clock.instant())
-        val assigned = deliveries.findAllByCourierId(courierId)
-        routePolicy.validateTransition(current, target, assigned)
+        val updated = current.transitionTo(target, clock.instant())
+        val routeStatuses = current.routePlanId?.let(deliveries::findRouteStatuses).orEmpty()
+        routePolicy.validateTransition(current, target, routeStatuses)
         if (target == DeliveryStatus.PICKED_UP) {
             var remaining = courier.maxWeightGrams
-            for (delivery in assigned.filter { it.status == DeliveryStatus.PICKED_UP || it.status == DeliveryStatus.IN_TRANSIT } + current) {
-                if (delivery.weightGrams > remaining) {
+            for (weight in deliveries.findCarriedWeights(courierId) + current.weightGrams) {
+                if (weight > remaining) {
                     throw BusinessRuleException("CAPACITY_EXCEEDED", "Pickup exceeds courier capacity")
                 }
-                remaining -= delivery.weightGrams
+                remaining -= weight
             }
         }
-        if (target == DeliveryStatus.DELIVERED) {
-            verifyConfirmationCode(current, code)
-        }
         val verified = if (target == DeliveryStatus.DELIVERED) {
-            current.copy(failedConfirmationAttempts = 0, confirmationLockedUntil = null)
-        } else current
-        return transition(verified, target, actorUserId)
+            verifyConfirmationCode(current, code)
+            updated.copy(failedConfirmationAttempts = 0, confirmationLockedUntil = null)
+        } else updated
+        return saveTransition(current.status, verified, actorUserId)
     }
 
     private fun verifyConfirmationCode(current: Delivery, code: String?) {
@@ -134,9 +136,7 @@ class DeliveryService(
 
     @Transactional(readOnly = true)
     override fun requireNoUnfinishedAssignments(courierId: UUID) {
-        if (deliveries.findAllByCourierId(courierId).any {
-            it.status in setOf(DeliveryStatus.ASSIGNED, DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT)
-        }) {
+        if (deliveries.hasUnfinishedAssignments(courierId)) {
             throw ConflictException("COURIER_HAS_UNFINISHED_ASSIGNMENTS", "Courier has unfinished deliveries")
         }
     }
@@ -194,25 +194,15 @@ class DeliveryService(
         if (found.size != ids.size) {
             throw NotFoundException("DELIVERY_NOT_FOUND", "One or more deliveries were not found")
         }
-        val terminal = setOf(
-            DeliveryStatus.DELIVERED,
-            DeliveryStatus.CANCELLED,
-            DeliveryStatus.PICKUP_FAILED,
-            DeliveryStatus.DELIVERY_FAILED,
-        )
-        return found.all { it.status in terminal }
+        return found.all { it.status.isTerminal }
     }
 
-    private fun transition(id: UUID, target: DeliveryStatus, actorUserId: UUID): Delivery =
-        transition(find(id), target, actorUserId)
-
-    private fun transition(current: Delivery, target: DeliveryStatus, actorUserId: UUID): Delivery {
-        val updated = current.transitionTo(target, clock.instant())
+    private fun saveTransition(previousStatus: DeliveryStatus, updated: Delivery, actorUserId: UUID): Delivery {
         val saved = deliveries.save(updated)
         deliveries.saveEvent(
             DeliveryEvent(
                 deliveryId = saved.id,
-                fromStatus = current.status,
+                fromStatus = previousStatus,
                 toStatus = saved.status,
                 actorUserId = actorUserId,
                 occurredAt = saved.updatedAt,

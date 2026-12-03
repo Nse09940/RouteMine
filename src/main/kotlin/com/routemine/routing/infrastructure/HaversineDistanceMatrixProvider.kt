@@ -25,7 +25,7 @@ class HaversineDistanceMatrixProvider : DistanceMatrixProvider {
         val a = sin(latitudeDelta / 2) * sin(latitudeDelta / 2) +
             cos(fromLatitude) * cos(toLatitude) *
             sin(longitudeDelta / 2) * sin(longitudeDelta / 2)
-        return (EARTH_RADIUS_METERS * 2 * asin(sqrt(a))).roundToLong()
+        return (EARTH_RADIUS_METERS * 2 * asin(sqrt(a.coerceIn(0.0, 1.0)))).roundToLong()
     }
 
     companion object {

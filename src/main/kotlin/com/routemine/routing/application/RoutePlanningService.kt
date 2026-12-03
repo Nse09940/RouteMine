@@ -7,7 +7,7 @@ import com.routemine.common.error.ForbiddenException
 import com.routemine.common.error.NotFoundException
 import com.routemine.couriers.application.CourierQuery
 import com.routemine.deliveries.application.DeliveryOperations
-import com.routemine.routing.domain.RouteOptimizer
+import com.routemine.routing.domain.ExactRouteOptimizer
 import com.routemine.routing.domain.RoutePlan
 import com.routemine.routing.domain.RoutePlanStatus
 import com.routemine.routing.domain.RouteStop
@@ -21,12 +21,12 @@ class RoutePlanningService(
     private val routePlans: RoutePlanRepository,
     private val couriers: CourierQuery,
     private val deliveries: DeliveryOperations,
-    private val optimizer: RouteOptimizer,
+    private val optimizer: ExactRouteOptimizer,
     private val clock: Clock,
 ) : RouteActivityQuery {
     @Transactional
     fun plan(courierId: UUID, deliveryIds: Set<UUID>, start: GeoPoint): RoutePlan {
-        val courier = couriers.requireAvailable(courierId)
+        val courier = couriers.lockAvailable(courierId)
         if (hasActiveRoute(courierId)) {
             throw ConflictException("COURIER_HAS_ACTIVE_ROUTE", "Courier already has an active route")
         }
@@ -69,8 +69,7 @@ class RoutePlanningService(
     fun confirm(id: UUID, actorUserId: UUID): RoutePlan {
         val plan = routePlans.lockById(id)
             ?: throw NotFoundException("ROUTE_NOT_FOUND", "Route plan $id was not found")
-        couriers.lockCourier(plan.courierId)
-        couriers.requireAvailable(plan.courierId)
+        couriers.lockAvailable(plan.courierId)
         if (routePlans.findActiveByCourierId(plan.courierId)?.id != null) {
             throw ConflictException("COURIER_HAS_ACTIVE_ROUTE", "Courier already has an active route")
         }

@@ -2,21 +2,29 @@ package com.routemine
 
 import com.jayway.jsonpath.JsonPath
 import com.routemine.deliveries.persistence.SpringDataDeliveryRepository
+import org.awaitility.Awaitility.await
+import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -32,6 +40,8 @@ import kotlin.test.assertNull
 class RouteMineApiIntegrationTest @Autowired constructor(
     private val mvc: MockMvc,
     private val deliveryRepository: SpringDataDeliveryRepository,
+    private val jdbc: JdbcTemplate,
+    private val transactions: TransactionTemplate,
 ) {
     @Test
     fun `complete delivery route lifecycle`() {
@@ -155,7 +165,43 @@ class RouteMineApiIntegrationTest @Autowired constructor(
             .andExpect(status().isBadRequest)
         mvc.perform(get("/api/v1/deliveries?status=unknown").bearer(dispatcher))
             .andExpect(status().isBadRequest)
-        mvc.perform(get("/api/v1/deliveries")).andExpect(status().isUnauthorized)
+        mvc.perform(get("/api/v1/deliveries"))
+            .andExpect(status().isUnauthorized)
+            .andExpect(header().string("WWW-Authenticate", startsWith("Bearer")))
+            .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
+        mvc.perform(get("/api/v1/deliveries").bearer("invalid-token"))
+            .andExpect(status().isUnauthorized)
+            .andExpect(header().string("WWW-Authenticate", startsWith("Bearer")))
+            .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"))
+    }
+
+    @Test
+    fun `unsupported HTTP method and content type are client errors`() {
+        val dispatcher = login("dispatcher", "dispatcher-pass")
+        mvc.perform(put("/api/v1/deliveries").bearer(dispatcher))
+            .andExpect(status().isMethodNotAllowed)
+            .andExpect(header().exists("Allow"))
+            .andExpect(jsonPath("$.status").value(405))
+        mvc.perform(post("/api/v1/deliveries").bearer(dispatcher).contentType(MediaType.TEXT_PLAIN).content("text"))
+            .andExpect(status().isUnsupportedMediaType)
+            .andExpect(jsonPath("$.status").value(415))
+    }
+
+    @Test
+    fun `blank password is rejected before creating a courier account`() {
+        val dispatcher = login("dispatcher", "dispatcher-pass")
+        val username = "courier-${System.nanoTime()}"
+        fun create(password: String) = mvc.perform(
+            post("/api/v1/couriers").bearer(dispatcher).contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """{"name":"Courier","username":"$username","password":"$password","maxWeightGrams":10000}""",
+                ),
+        )
+
+        create("        ").andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors.password").exists())
+        create("courier-pass").andExpect(status().isCreated)
+        login(username, "courier-pass")
     }
 
     @Test
@@ -207,6 +253,41 @@ class RouteMineApiIntegrationTest @Autowired constructor(
     }
 
     @Test
+    fun `planning waits for a concurrent shift closure`() {
+        val dispatcher = login("dispatcher", "dispatcher-pass")
+        val courier = createCourier(dispatcher, "Closing Shift Courier")
+        val order = createDelivery(dispatcher, "1111", 55.751, 37.610, 55.760, 37.620)
+        val courierId = UUID.fromString(courier.id)
+        val executor = Executors.newSingleThreadExecutor()
+
+        try {
+            val planning = requireNotNull(transactions.execute {
+                jdbc.queryForObject("SELECT id FROM couriers WHERE id = ? FOR NO KEY UPDATE", UUID::class.java, courierId)
+                val request = executor.submit<ResultActions> { planRequest(dispatcher, courier, listOf(order)) }
+                await().pollInSameThread().atMost(Duration.ofSeconds(10)).until {
+                    check(!request.isDone) { "Planning finished without waiting for the courier lock" }
+                    jdbc.queryForObject(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM pg_locks WHERE NOT granted
+                                AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+                        )
+                        """.trimIndent(),
+                        Boolean::class.java,
+                    ) == true
+                }
+                mvc.perform(post("/api/v1/couriers/me/shifts/close").bearer(courier.token)).andExpect(status().isOk)
+                request
+            })
+            planning.get(10, TimeUnit.SECONDS).andExpect(status().isConflict)
+                .andExpect(jsonPath("$.code").value("COURIER_NOT_AVAILABLE"))
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM route_plans WHERE courier_id = ?", Int::class.java, courierId))
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun `concurrent manual pickups cannot exceed capacity and delivering releases capacity`() {
         val dispatcher = login("dispatcher", "dispatcher-pass")
         val courier = createCourier(dispatcher, "Capacity Courier")
@@ -233,6 +314,26 @@ class RouteMineApiIntegrationTest @Autowired constructor(
         transition(courier, waiting.id, "pickup").andExpect(status().`is`(422))
         transition(courier, picked.id, "in-transit").andExpect(status().isOk)
         deliver(courier, picked.id, picked.code).andExpect(status().isOk)
+        transition(courier, waiting.id, "pickup").andExpect(status().isOk)
+    }
+
+    @Test
+    fun `failed delivery still consumes capacity until its return is confirmed`() {
+        val dispatcher = login("dispatcher", "dispatcher-pass")
+        val courier = createCourier(dispatcher, "Return Courier")
+        val picked = createDelivery(dispatcher, "1111", 55.751, 37.610, 55.760, 37.620, 7000)
+        val waiting = createDelivery(dispatcher, "2222", 55.752, 37.611, 55.761, 37.621, 7000)
+        listOf(picked, waiting).forEach { assign(dispatcher, courier, it) }
+
+        transition(courier, picked.id, "pickup").andExpect(status().isOk)
+        transition(courier, picked.id, "in-transit").andExpect(status().isOk)
+        transition(courier, picked.id, "return").andExpect(status().`is`(422))
+            .andExpect(jsonPath("$.code").value("INVALID_DELIVERY_TRANSITION"))
+        transition(courier, picked.id, "delivery-failed").andExpect(status().isOk)
+        transition(courier, waiting.id, "pickup").andExpect(status().`is`(422))
+            .andExpect(jsonPath("$.code").value("CAPACITY_EXCEEDED"))
+        transition(courier, picked.id, "return").andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("RETURNED"))
         transition(courier, waiting.id, "pickup").andExpect(status().isOk)
     }
 
@@ -310,6 +411,11 @@ class RouteMineApiIntegrationTest @Autowired constructor(
         transition(courier, pickups[2], "pickup").andExpect(status().isOk)
         transition(courier, pickups[2], "in-transit").andExpect(status().isOk)
         transition(courier, pickups[2], "delivery-failed").andExpect(status().isOk)
+        mvc.perform(post("/api/v1/courier/routes/$routeId/complete").bearer(courier.token))
+            .andExpect(status().`is`(422)).andExpect(jsonPath("$.code").value("ROUTE_NOT_FINISHED"))
+        transition(courier, pickups[2], "return").andExpect(status().isOk)
+        mvc.perform(get("/api/v1/deliveries/${pickups[2]}/history").bearer(dispatcher))
+            .andExpect(jsonPath("$[5].toStatus").value("RETURNED"))
         mvc.perform(post("/api/v1/courier/routes/$routeId/complete").bearer(courier.token)).andExpect(status().isOk)
     }
 

@@ -1,5 +1,8 @@
-package com.routemine.identity.application
+package com.routemine.identity.security
 
+import com.routemine.identity.application.AuthenticatedUser
+import com.routemine.identity.application.IssuedToken
+import com.routemine.identity.application.TokenIssuer
 import com.routemine.identity.config.SecurityProperties
 import org.springframework.security.oauth2.jwt.JwtClaimsSet
 import org.springframework.security.oauth2.jwt.JwtEncoder
@@ -9,15 +12,13 @@ import org.springframework.security.oauth2.jwt.JwsHeader
 import org.springframework.stereotype.Service
 import java.time.Clock
 
-data class IssuedToken(val value: String, val expiresInSeconds: Long)
-
 @Service
-class TokenService(
+class JwtTokenIssuer(
     private val jwtEncoder: JwtEncoder,
     private val properties: SecurityProperties,
     private val clock: Clock,
-) {
-    fun issue(user: AuthenticatedUser): IssuedToken {
+) : TokenIssuer {
+    override fun issue(user: AuthenticatedUser): IssuedToken {
         val issuedAt = clock.instant()
         val expiresAt = issuedAt.plus(properties.tokenTtl)
         val claims = JwtClaimsSet.builder()

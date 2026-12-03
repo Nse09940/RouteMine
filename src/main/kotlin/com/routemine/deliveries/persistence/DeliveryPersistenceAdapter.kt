@@ -27,6 +27,15 @@ class DeliveryPersistenceAdapter(
     override fun findAllByCourierId(courierId: UUID): List<Delivery> =
         deliveryJpa.findAllByAssignedCourierIdOrderByCreatedAtDesc(courierId).map { it.toDomain() }
 
+    override fun findCarriedWeights(courierId: UUID): List<Long> =
+        deliveryJpa.findWeights(courierId, DeliveryStatus.carrying)
+
+    override fun hasUnfinishedAssignments(courierId: UUID): Boolean =
+        deliveryJpa.existsByAssignedCourierIdAndStatusIn(courierId, DeliveryStatus.unfinishedAssignments)
+
+    override fun findRouteStatuses(routePlanId: UUID): Map<UUID, DeliveryStatus> =
+        deliveryJpa.findAllByRoutePlanId(routePlanId).associate { it.id to it.status }
+
     override fun findAllByIds(ids: Set<UUID>): List<Delivery> = deliveryJpa.findAllById(ids).map { it.toDomain() }
 
     override fun lockAllByIds(ids: Set<UUID>): List<Delivery> = deliveryJpa.lockAllByIds(ids).map { it.toDomain() }

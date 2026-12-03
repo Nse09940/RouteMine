@@ -24,7 +24,7 @@ data class CreateCourierRequest(
     @field:NotBlank @field:Size(max = 120) val name: String,
     @field:Positive val maxWeightGrams: Long,
     @field:NotBlank @field:Pattern(regexp = "[a-zA-Z0-9._-]{3,80}") val username: String,
-    @field:Size(min = 8, max = 72) val password: String,
+    @field:NotBlank @field:Size(min = 8, max = 72) val password: String,
 )
 
 data class CourierResponse(

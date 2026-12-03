@@ -6,7 +6,6 @@ import java.util.UUID
 
 interface CourierRepository {
     fun save(courier: Courier): Courier
-    fun findById(id: UUID): Courier?
     fun lockById(id: UUID): Courier?
     fun findAll(): List<Courier>
     fun findOpenShift(courierId: UUID): Shift?
@@ -15,7 +14,6 @@ interface CourierRepository {
 
 interface CourierQuery {
     fun lockCourier(id: UUID): Courier
-    fun getCourier(id: UUID): Courier
-    fun requireAvailable(id: UUID): Courier
+    fun lockAvailable(id: UUID): Courier
 }
 

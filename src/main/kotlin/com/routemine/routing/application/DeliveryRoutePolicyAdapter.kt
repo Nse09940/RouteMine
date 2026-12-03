@@ -8,11 +8,14 @@ import com.routemine.deliveries.domain.DeliveryStatus
 import com.routemine.routing.domain.RoutePlanStatus
 import com.routemine.routing.domain.StopType
 import org.springframework.stereotype.Component
+import java.util.UUID
 
 @Component
 class DeliveryRoutePolicyAdapter(private val routes: RoutePlanRepository) : DeliveryRoutePolicy {
-    override fun validateTransition(delivery: Delivery, target: DeliveryStatus, assigned: List<Delivery>) {
+    override fun validateTransition(delivery: Delivery, target: DeliveryStatus, routeStatuses: Map<UUID, DeliveryStatus>) {
         val routeId = delivery.routePlanId ?: return
+        // A return is outside the planned stops and can also close a failure from an older, completed route.
+        if (target == DeliveryStatus.RETURNED) return
         val route = routes.findById(routeId)
             ?: throw NotFoundException("ROUTE_NOT_FOUND", "Delivery route was not found")
         if (route.status != RoutePlanStatus.IN_PROGRESS) {
@@ -21,10 +24,10 @@ class DeliveryRoutePolicyAdapter(private val routes: RoutePlanRepository) : Deli
         if (target == DeliveryStatus.IN_TRANSIT) return
 
         val next = route.stops.sortedBy { it.position }.firstOrNull { stop ->
-            val status = assigned.firstOrNull { it.id == stop.deliveryId }?.status
+            val status = routeStatuses[stop.deliveryId]
             when (stop.type) {
                 StopType.PICKUP -> status == null || status == DeliveryStatus.CREATED || status == DeliveryStatus.ASSIGNED
-                StopType.DROPOFF -> status !in terminalStatuses
+                StopType.DROPOFF -> status?.isTerminal != true && status != DeliveryStatus.DELIVERY_FAILED
             }
         }
         val expectedType = when (target) {
@@ -35,9 +38,4 @@ class DeliveryRoutePolicyAdapter(private val routes: RoutePlanRepository) : Deli
             throw ConflictException("OUT_OF_ORDER_STOP", "Complete the next route stop first")
         }
     }
-
-    private val terminalStatuses = setOf(
-        DeliveryStatus.DELIVERED, DeliveryStatus.CANCELLED,
-        DeliveryStatus.PICKUP_FAILED, DeliveryStatus.DELIVERY_FAILED,
-    )
 }

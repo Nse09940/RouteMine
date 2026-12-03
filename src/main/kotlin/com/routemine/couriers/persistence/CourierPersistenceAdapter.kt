@@ -13,8 +13,6 @@ class CourierPersistenceAdapter(
 ) : CourierRepository {
     override fun save(courier: Courier): Courier = courierJpa.save(courier.toEntity()).toDomain()
 
-    override fun findById(id: UUID): Courier? = courierJpa.findById(id).orElse(null)?.toDomain()
-
     override fun lockById(id: UUID): Courier? = courierJpa.lockById(id)?.toDomain()
 
     override fun findAll(): List<Courier> = courierJpa.findAll().map { it.toDomain() }

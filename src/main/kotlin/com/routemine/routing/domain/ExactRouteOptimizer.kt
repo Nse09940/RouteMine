@@ -3,7 +3,6 @@ package com.routemine.routing.domain
 import com.routemine.common.domain.GeoPoint
 import com.routemine.common.error.BusinessRuleException
 import com.routemine.deliveries.domain.PlanningDelivery
-import org.springframework.stereotype.Component
 
 interface DistanceMatrixProvider {
     fun calculate(points: List<GeoPoint>): Array<LongArray>
@@ -21,15 +20,10 @@ data class RouteSolution(
     val totalDistanceMeters: Long,
 )
 
-interface RouteOptimizer {
-    fun optimize(start: GeoPoint, deliveries: List<PlanningDelivery>, capacityGrams: Long): RouteSolution
-}
-
-@Component
 class ExactRouteOptimizer(
     private val distanceMatrixProvider: DistanceMatrixProvider,
-) : RouteOptimizer {
-    override fun optimize(
+) {
+    fun optimize(
         start: GeoPoint,
         deliveries: List<PlanningDelivery>,
         capacityGrams: Long,
@@ -70,7 +64,7 @@ class ExactRouteOptimizer(
             var best: Result? = null
             for (index in deliveries.indices) {
                 val bit = 1 shl index
-                if (state.pickedMask and bit == 0 && load + deliveries[index].weightGrams <= capacityGrams) {
+                if (state.pickedMask and bit == 0 && deliveries[index].weightGrams <= capacityGrams - load) {
                     val node = 1 + index
                     val tail = solve(State(state.pickedMask or bit, state.deliveredMask, node))
                     best = choose(best, Result(matrix[state.node][node] + tail.cost, listOf(node) + tail.nodes))

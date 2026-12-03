@@ -1,6 +1,7 @@
 package com.routemine.common.api
 
-import com.routemine.common.error.ApiException
+import com.routemine.common.error.ApplicationException
+import com.routemine.common.error.FailureKind
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
@@ -10,6 +11,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException
+import org.springframework.web.ErrorResponse
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -29,9 +31,18 @@ data class ApiError(
 class ApiExceptionHandler {
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    @ExceptionHandler(ApiException::class)
-    fun handleApiException(exception: ApiException, request: HttpServletRequest): ResponseEntity<ApiError> =
-        response(exception.status, exception.code, exception.message, request)
+    @ExceptionHandler(ApplicationException::class)
+    fun handleApplicationException(exception: ApplicationException, request: HttpServletRequest): ResponseEntity<ApiError> {
+        val status = when (exception.kind) {
+            FailureKind.NOT_FOUND -> HttpStatus.NOT_FOUND
+            FailureKind.CONFLICT -> HttpStatus.CONFLICT
+            FailureKind.BUSINESS_RULE -> HttpStatus.UNPROCESSABLE_CONTENT
+            FailureKind.FORBIDDEN -> HttpStatus.FORBIDDEN
+            FailureKind.UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED
+            FailureKind.RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS
+        }
+        return response(status, exception.code, exception.message, request)
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidation(
@@ -79,6 +90,12 @@ class ApiExceptionHandler {
 
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(exception: Exception, request: HttpServletRequest): ResponseEntity<ApiError> {
+        if (exception is ErrorResponse && exception.statusCode.is4xxClientError) {
+            val status = exception.statusCode.value()
+            return ResponseEntity.status(exception.statusCode).headers(exception.headers).body(
+                ApiError(Instant.now(), status, "HTTP_$status", exception.body.detail ?: "Invalid request", request.requestURI),
+            )
+        }
         logger.error("Unhandled request failure", exception)
         return response(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Unexpected server error", request)
     }

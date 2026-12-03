@@ -110,22 +110,6 @@ class DeliveryController(
     @PreAuthorize("hasRole('DISPATCHER')")
     fun cancel(@PathVariable id: UUID): DeliveryResponse = service.cancel(id, currentActor.userId()).toResponse()
 
-    private fun Delivery.toResponse() = DeliveryResponse(
-        id,
-        description,
-        weightGrams,
-        recipientName,
-        recipientPhone,
-        PointRequest(pickup.latitude, pickup.longitude),
-        PointRequest(dropoff.latitude, dropoff.longitude),
-        status,
-        assignedCourierId,
-        routePlanId,
-        version,
-        createdAt,
-        updatedAt,
-    )
-
     private fun DeliveryEvent.toResponse() = DeliveryEventResponse(id, fromStatus, toStatus, actorUserId, occurredAt)
 }
 
@@ -163,6 +147,10 @@ class CourierDeliveryController(
     @PreAuthorize("hasRole('COURIER')")
     fun deliveryFailed(@PathVariable id: UUID): DeliveryResponse = transition(id, DeliveryStatus.DELIVERY_FAILED)
 
+    @PostMapping("/{id}/return")
+    @PreAuthorize("hasRole('COURIER')")
+    fun confirmReturn(@PathVariable id: UUID): DeliveryResponse = transition(id, DeliveryStatus.RETURNED)
+
     private fun transition(id: UUID, target: DeliveryStatus, code: String? = null): DeliveryResponse {
         val result = service.courierTransition(
             id,
@@ -173,20 +161,20 @@ class CourierDeliveryController(
         )
         return result.toResponse()
     }
-
-    private fun Delivery.toResponse() = DeliveryResponse(
-        id,
-        description,
-        weightGrams,
-        recipientName,
-        recipientPhone,
-        PointRequest(pickup.latitude, pickup.longitude),
-        PointRequest(dropoff.latitude, dropoff.longitude),
-        status,
-        assignedCourierId,
-        routePlanId,
-        version,
-        createdAt,
-        updatedAt,
-    )
 }
+
+private fun Delivery.toResponse() = DeliveryResponse(
+    id,
+    description,
+    weightGrams,
+    recipientName,
+    recipientPhone,
+    PointRequest(pickup.latitude, pickup.longitude),
+    PointRequest(dropoff.latitude, dropoff.longitude),
+    status,
+    assignedCourierId,
+    routePlanId,
+    version,
+    createdAt,
+    updatedAt,
+)

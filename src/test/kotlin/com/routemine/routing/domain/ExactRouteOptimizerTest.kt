@@ -57,6 +57,32 @@ class ExactRouteOptimizerTest {
         }
     }
 
+    @Test
+    fun `large weights cannot overflow the capacity check`() {
+        val deliveries = List(2) { delivery(5_000_000_000_000_000_000L, 55.751, 37.610, 55.760, 37.620) }
+        val solution = optimizer.optimize(deliveries.first().pickup, deliveries, 9_000_000_000_000_000_000L)
+
+        assertEquals(
+            listOf(StopType.PICKUP, StopType.DROPOFF, StopType.PICKUP, StopType.DROPOFF),
+            solution.stops.map { it.type },
+        )
+        assertEquals(solution.stops[0].deliveryId, solution.stops[1].deliveryId)
+    }
+
+    @Test
+    fun `nearly opposite coordinates produce a valid distance`() {
+        val delivery = delivery(
+            1_000,
+            -65.31020233604511,
+            -15.031352154707577,
+            65.31020234914187,
+            164.96864792406177,
+        )
+        val solution = optimizer.optimize(delivery.pickup, listOf(delivery), 1_000)
+
+        assertTrue(solution.totalDistanceMeters in 20_015_000L..20_015_100L)
+    }
+
     private fun delivery(
         weight: Long,
         pickupLat: Double,
