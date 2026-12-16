@@ -1,35 +1,120 @@
 services:
-  postgres:
+  operations-db:
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: routemine
       POSTGRES_USER: routemine
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U routemine -d routemine"]
-      interval: 5s
+      test: ["CMD", "pg_isready", "-U", "routemine", "-d", "routemine"]
+      interval: 3s
       timeout: 3s
-      retries: 10
+      retries: 20
     volumes:
       - routemine-postgres:/var/lib/postgresql/data
 
-  app:
-    build: .
+  tracking-db:
+    image: postgres:17-alpine
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/routemine
-      DB_USER: routemine
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
-      BOOTSTRAP_DISPATCHER_USERNAME: ${BOOTSTRAP_DISPATCHER_USERNAME:-dispatcher}
-      BOOTSTRAP_DISPATCHER_PASSWORD: ${BOOTSTRAP_DISPATCHER_PASSWORD}
-    ports:
-      - "8080:8080"
+      POSTGRES_DB: tracking
+      POSTGRES_USER: tracking
+      POSTGRES_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "tracking", "-d", "tracking"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - tracking-postgres:/var/lib/postgresql/data
+
+  kafka:
+    image: apache/kafka:4.1.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+  routing:
+    build:
+      context: .
+      dockerfile: routing-service/Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=50 -Xmx256m"
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "</dev/tcp/localhost/9090"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    stop_grace_period: 20s
+
+  tracking:
+    build:
+      context: .
+      dockerfile: tracking-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://tracking-db:5432/tracking
+      DB_USER: tracking
+      DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
     depends_on:
-      postgres:
+      tracking-db:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "</dev/tcp/localhost/9091"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    stop_grace_period: 20s
+
+  operations:
+    build:
+      context: .
+      dockerfile: operations-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://operations-db:5432/routemine
+      DB_USER: routemine
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      BOOTSTRAP_DISPATCHER_USERNAME: ${BOOTSTRAP_DISPATCHER_USERNAME:-dispatcher}
+      BOOTSTRAP_DISPATCHER_PASSWORD: ${BOOTSTRAP_DISPATCHER_PASSWORD:?Set BOOTSTRAP_DISPATCHER_PASSWORD in .env}
+      ROUTING_ADDRESS: routing:9090
+      TRACKING_ADDRESS: tracking:9091
+      GRPC_TIMEOUT_MS: ${GRPC_TIMEOUT_MS:-1500}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JAVA_TOOL_OPTIONS: "-Xmx384m"
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+    depends_on:
+      operations-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "</dev/tcp/localhost/8080"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+    stop_grace_period: 30s
 
 volumes:
   routemine-postgres:
-
+  tracking-postgres:
+  kafka-data:
