@@ -1,7 +1,11 @@
-.gradle
-.idea
-build
-out
 .git
+**/.gradle
+**/.kotlin
+**/.idea
+**/build
+**/out
+**/src/test
+tests
+README.md
 .env
-
+.env.*
