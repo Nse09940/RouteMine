@@ -1,9 +1,7 @@
 plugins {
     application
-    id("org.jetbrains.kotlin.jvm")
+    alias(libs.plugins.kotlin.jvm)
 }
-
-val grpcVersion = property("grpcVersion") as String
 
 kotlin {
     jvmToolchain(21)
@@ -15,8 +13,8 @@ application {
 
 dependencies {
     implementation(project(":contracts"))
-    implementation("io.grpc:grpc-netty-shaded:$grpcVersion")
+    implementation(libs.grpc.netty)
 
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.2")
+    testImplementation(libs.kotlin.test.junit5)
+    testRuntimeOnly(libs.junit.standalone.launcher)
 }

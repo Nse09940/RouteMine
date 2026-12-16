@@ -2,6 +2,7 @@ package com.routemine.planner.api
 
 import com.routemine.contracts.v1.OptimizeRequest
 import com.routemine.contracts.v1.OptimizeResponse
+import com.routemine.contracts.v1.Parcel
 import com.routemine.contracts.v1.PlannedRoute
 import com.routemine.contracts.v1.PlannedStop
 import com.routemine.contracts.v1.Point
@@ -11,7 +12,9 @@ import com.routemine.contracts.v1.StopKind
 import com.routemine.planner.domain.CapacityExceeded
 import com.routemine.planner.domain.ExactRouteOptimizer
 import com.routemine.planner.domain.GeoPoint
+import com.routemine.planner.domain.OptimizedStop
 import com.routemine.planner.domain.PlanningDelivery
+import com.routemine.planner.domain.RouteSolution
 import io.grpc.Status
 import io.grpc.stub.StreamObserver
 import java.util.UUID
@@ -20,23 +23,8 @@ class RoutingGrpcApi(private val optimizer: ExactRouteOptimizer) : RoutingGrpc.R
     override fun optimize(request: OptimizeRequest, observer: StreamObserver<OptimizeResponse>) {
         val response = try {
             require(request.hasStart()) { "Start point is required" }
-            val parcels = request.parcelsList.map {
-                require(it.hasPickup() && it.hasDropoff()) { "Pickup and dropoff are required" }
-                PlanningDelivery(UUID.fromString(it.deliveryId), it.weightGrams, it.pickup.toDomain(), it.dropoff.toDomain())
-            }
-            val result = optimizer.optimize(request.start.toDomain(), parcels, request.capacityGrams)
-            OptimizeResponse.newBuilder().setRoute(
-                PlannedRoute.newBuilder().setTotalDistanceMeters(result.totalDistanceMeters).addAllStops(
-                    result.stops.map { stop ->
-                        PlannedStop.newBuilder()
-                            .setDeliveryId(stop.deliveryId.toString())
-                            .setKind(StopKind.valueOf(stop.type.name))
-                            .setLocation(Point.newBuilder().setLatitude(stop.location.latitude).setLongitude(stop.location.longitude))
-                            .setDistanceFromPreviousMeters(stop.distanceFromPreviousMeters)
-                            .build()
-                    },
-                ),
-            ).build()
+            val parcels = request.parcelsList.map { it.toDomain() }
+            optimizer.optimize(request.start.toDomain(), parcels, request.capacityGrams).toProto()
         } catch (_: CapacityExceeded) {
             OptimizeResponse.newBuilder().setRejection(RouteRejection.CAPACITY_EXCEEDED).build()
         } catch (exception: IllegalArgumentException) {
@@ -51,5 +39,24 @@ class RoutingGrpcApi(private val optimizer: ExactRouteOptimizer) : RoutingGrpc.R
         observer.onCompleted()
     }
 
+    private fun Parcel.toDomain(): PlanningDelivery {
+        require(hasPickup() && hasDropoff()) { "Pickup and dropoff are required" }
+        return PlanningDelivery(UUID.fromString(deliveryId), weightGrams, pickup.toDomain(), dropoff.toDomain())
+    }
+
     private fun Point.toDomain() = GeoPoint(latitude, longitude)
+
+    private fun RouteSolution.toProto(): OptimizeResponse {
+        val route = PlannedRoute.newBuilder()
+            .setTotalDistanceMeters(totalDistanceMeters)
+            .addAllStops(stops.map { it.toProto() })
+        return OptimizeResponse.newBuilder().setRoute(route).build()
+    }
+
+    private fun OptimizedStop.toProto(): PlannedStop = PlannedStop.newBuilder()
+        .setDeliveryId(deliveryId.toString())
+        .setKind(StopKind.valueOf(type.name))
+        .setLocation(Point.newBuilder().setLatitude(location.latitude).setLongitude(location.longitude))
+        .setDistanceFromPreviousMeters(distanceFromPreviousMeters)
+        .build()
 }

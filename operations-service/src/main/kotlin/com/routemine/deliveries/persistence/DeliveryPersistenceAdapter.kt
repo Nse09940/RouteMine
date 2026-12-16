@@ -13,10 +13,11 @@ class DeliveryPersistenceAdapter(
     private val deliveryJpa: SpringDataDeliveryRepository,
     private val eventJpa: SpringDataDeliveryEventRepository,
 ) : DeliveryRepository {
-    override fun save(delivery: Delivery): Delivery = deliveryJpa.save(delivery.toEntity()).toDomain()
+    override fun save(delivery: Delivery): Delivery = deliveryJpa.saveAndFlush(delivery.toEntity()).toDomain()
 
-    override fun saveAll(deliveries: List<Delivery>): List<Delivery> =
-        deliveryJpa.saveAll(deliveries.map { it.toEntity() }).map { it.toDomain() }
+    override fun saveAll(deliveries: List<Delivery>) {
+        deliveryJpa.saveAll(deliveries.map { it.toEntity() })
+    }
 
     override fun findById(id: UUID): Delivery? = deliveryJpa.findById(id).orElse(null)?.toDomain()
 
@@ -40,7 +41,9 @@ class DeliveryPersistenceAdapter(
 
     override fun lockAllByIds(ids: Set<UUID>): List<Delivery> = deliveryJpa.lockAllByIds(ids).map { it.toDomain() }
 
-    override fun saveEvent(event: DeliveryEvent): DeliveryEvent = eventJpa.save(event.toEntity()).toDomain()
+    override fun saveEvent(event: DeliveryEvent) {
+        eventJpa.save(event.toEntity())
+    }
 
     override fun findEvents(deliveryId: UUID): List<DeliveryEvent> =
         eventJpa.findAllByDeliveryIdOrderByOccurredAtAsc(deliveryId).map { it.toDomain() }

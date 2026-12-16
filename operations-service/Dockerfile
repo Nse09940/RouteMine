@@ -8,7 +8,7 @@ RUN --mount=type=cache,id=routemine-gradle,target=/home/gradle/.gradle,sharing=l
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-COPY --from=build /workspace/operations-service/build/libs/operations-service-0.2.0.jar app.jar
+COPY --from=build /workspace/operations-service/build/libs/operations-service.jar app.jar
 USER 10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

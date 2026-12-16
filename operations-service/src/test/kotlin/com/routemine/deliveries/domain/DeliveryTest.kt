@@ -42,11 +42,6 @@ class DeliveryTest {
         confirmationCodeHash = "hash",
         pickup = GeoPoint(55.75, 37.61),
         dropoff = GeoPoint(55.76, 37.62),
-        status = DeliveryStatus.CREATED,
-        assignedCourierId = null,
-        routePlanId = null,
-        version = 0,
         createdAt = now,
-        updatedAt = now,
     )
 }

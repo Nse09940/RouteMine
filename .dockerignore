@@ -9,3 +9,9 @@ tests
 README.md
 .env
 .env.*
+
+client
+dist
+docs
+screens
+USE_CASES.md

@@ -1,15 +1,17 @@
 package com.routemine.tracking.infrastructure
 
+import com.google.protobuf.InvalidProtocolBufferException
+import com.google.protobuf.util.Timestamps
 import com.routemine.contracts.v1.DeliveryStatusEvent
 import com.routemine.tracking.application.DeliveryTimeline
 import com.routemine.tracking.application.StatusEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,36 +26,13 @@ import java.util.UUID
 class KafkaTrackingConsumer(private val timeline: DeliveryTimeline, private val brokers: String, private val topic: String) :
     AutoCloseable {
     private val logger = System.getLogger(javaClass.name)
-    private val scope = CoroutineScope(Job() + Dispatchers.IO)
-
-    @Volatile
-    private var activeConsumer: KafkaConsumer<String, ByteArray>? = null
+    private val scope = CoroutineScope(Dispatchers.IO)
 
     fun start() {
         scope.launch {
             while (isActive) {
                 try {
-                    val consumer = KafkaConsumer(config(), StringDeserializer(), ByteArrayDeserializer())
-                    activeConsumer = consumer
-                    try {
-                        consumer.subscribe(listOf(topic))
-                        while (isActive) {
-                            val records = consumer.poll(Duration.ofMillis(500))
-                            for (record in records) {
-                                ensureActive()
-                                val event = decode(record.value())
-                                if (event != null) {
-                                    timeline.record(event)
-                                } else {
-                                    logger.log(System.Logger.Level.WARNING, "Ignoring invalid tracking event at offset ${record.offset()}")
-                                }
-                            }
-                            if (!records.isEmpty) consumer.commitSync(Duration.ofSeconds(2))
-                        }
-                    } finally {
-                        activeConsumer = null
-                        consumer.close(CloseOptions.timeout(Duration.ofSeconds(2)))
-                    }
+                    consume()
                 } catch (exception: Exception) {
                     ensureActive()
                     // Rejoin from the last committed offsets. Events already in PostgreSQL are idempotent.
@@ -64,17 +43,42 @@ class KafkaTrackingConsumer(private val timeline: DeliveryTimeline, private val 
         }
     }
 
+    private fun CoroutineScope.consume() {
+        val consumer = KafkaConsumer(config(), StringDeserializer(), ByteArrayDeserializer())
+        try {
+            consumer.subscribe(listOf(topic))
+            while (isActive) {
+                val records = consumer.poll(Duration.ofMillis(500))
+                for (record in records) {
+                    ensureActive()
+                    val event = record.value()?.let(::decode)
+                    if (event == null) {
+                        logger.log(System.Logger.Level.WARNING, "Ignoring invalid tracking event at offset ${record.offset()}")
+                    } else {
+                        timeline.record(event)
+                    }
+                }
+                if (!records.isEmpty) consumer.commitSync(Duration.ofSeconds(2))
+            }
+        } finally {
+            consumer.close(CloseOptions.timeout(Duration.ofSeconds(2)))
+        }
+    }
+
     private fun decode(bytes: ByteArray): StatusEvent? = try {
         val event = DeliveryStatusEvent.parseFrom(bytes)
         require(event.hasOccurredAt())
+        val occurredAt = Timestamps.checkValid(event.occurredAt)
         StatusEvent(
             event.eventId,
             UUID.fromString(event.deliveryId),
             if (event.hasFromStatus()) event.fromStatus else null,
             event.toStatus,
-            Instant.ofEpochSecond(event.occurredAt.seconds, event.occurredAt.nanos.toLong()),
+            Instant.ofEpochSecond(occurredAt.seconds, occurredAt.nanos.toLong()),
         )
-    } catch (_: Exception) {
+    } catch (_: InvalidProtocolBufferException) {
+        null
+    } catch (_: IllegalArgumentException) {
         null
     }
 
@@ -88,7 +92,7 @@ class KafkaTrackingConsumer(private val timeline: DeliveryTimeline, private val 
 
     override fun close() {
         scope.cancel()
-        activeConsumer?.wakeup()
-        runBlocking { withTimeoutOrNull(8_000) { scope.coroutineContext[Job]?.join() } }
+        val stopped = runBlocking { withTimeoutOrNull(8_000) { scope.coroutineContext.job.join() } != null }
+        if (!stopped) logger.log(System.Logger.Level.WARNING, "Timed out stopping the tracking consumer")
     }
 }

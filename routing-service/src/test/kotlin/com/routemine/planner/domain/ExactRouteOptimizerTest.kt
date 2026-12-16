@@ -34,12 +34,13 @@ class ExactRouteOptimizerTest {
 
         val solution = optimizer.optimize(GeoPoint(55.750, 37.600), listOf(first, second), 10_000)
 
-        var load = 0L
-        solution.stops.forEach { stop ->
+        val finalLoad = solution.stops.fold(0L) { load, stop ->
             val weight = if (stop.deliveryId == first.id) first.weightGrams else second.weightGrams
-            load += if (stop.type == StopType.PICKUP) weight else -weight
-            assertTrue(load in 0..10_000)
+            val nextLoad = if (stop.type == StopType.PICKUP) load + weight else load - weight
+            assertTrue(nextLoad in 0..10_000)
+            nextLoad
         }
+        assertEquals(0L, finalLoad)
     }
 
     @Test

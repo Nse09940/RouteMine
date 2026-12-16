@@ -6,6 +6,7 @@ import com.routemine.contracts.v1.GetDeliveryHistoryRequest
 import com.routemine.contracts.v1.GetDeliveryHistoryResponse
 import com.routemine.contracts.v1.TrackingGrpc
 import com.routemine.tracking.application.DeliveryTimeline
+import com.routemine.tracking.application.StatusEvent
 import io.grpc.Status
 import io.grpc.stub.StreamObserver
 import java.sql.SQLException
@@ -26,19 +27,18 @@ class TrackingGrpcApi(private val timeline: DeliveryTimeline) : TrackingGrpc.Tra
             observer.onError(Status.UNAVAILABLE.asRuntimeException())
             return
         }
-        observer.onNext(
-            GetDeliveryHistoryResponse.newBuilder().addAllEvents(
-                events.map { event ->
-                    DeliveryStatusEvent.newBuilder()
-                        .setEventId(event.id)
-                        .setDeliveryId(event.deliveryId.toString())
-                        .setToStatus(event.toStatus)
-                        .setOccurredAt(Timestamp.newBuilder().setSeconds(event.at.epochSecond).setNanos(event.at.nano))
-                        .apply { event.fromStatus?.let { fromStatus = it } }
-                        .build()
-                },
-            ).build(),
-        )
+        val response = GetDeliveryHistoryResponse.newBuilder().addAllEvents(events.map { it.toProto() }).build()
+        observer.onNext(response)
         observer.onCompleted()
+    }
+
+    private fun StatusEvent.toProto(): DeliveryStatusEvent {
+        val event = DeliveryStatusEvent.newBuilder()
+            .setEventId(id)
+            .setDeliveryId(deliveryId.toString())
+            .setToStatus(toStatus)
+            .setOccurredAt(Timestamp.newBuilder().setSeconds(at.epochSecond).setNanos(at.nano))
+        fromStatus?.let { event.setFromStatus(it) }
+        return event.build()
     }
 }

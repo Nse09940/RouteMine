@@ -1,7 +1,6 @@
 package com.routemine.dispatch.application
 
 import com.routemine.common.error.BusinessRuleException
-import com.routemine.common.error.ConflictException
 import com.routemine.couriers.application.CourierQuery
 import com.routemine.deliveries.application.DeliveryOperations
 import com.routemine.routing.application.RouteActivityQuery
@@ -18,13 +17,12 @@ class DispatchService(
     @Transactional
     fun assign(deliveryId: UUID, courierId: UUID, actorUserId: UUID) {
         val courier = couriers.lockAvailable(courierId)
-        if (routes.hasActiveRoute(courierId)) {
-            throw ConflictException("COURIER_HAS_ACTIVE_ROUTE", "Courier already has an active route")
-        }
-        val delivery = deliveries.getForPlanning(setOf(deliveryId)).single()
+        routes.requireNoActiveRoute(courierId)
+        val ids = setOf(deliveryId)
+        val delivery = deliveries.getForPlanning(ids).single()
         if (delivery.weightGrams > courier.maxWeightGrams) {
             throw BusinessRuleException("CAPACITY_EXCEEDED", "Delivery exceeds courier capacity")
         }
-        deliveries.assignAll(setOf(deliveryId), courierId, routePlanId = null, actorUserId)
+        deliveries.assignAll(ids, courierId, routePlanId = null, actorUserId)
     }
 }

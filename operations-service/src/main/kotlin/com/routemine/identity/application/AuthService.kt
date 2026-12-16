@@ -19,45 +19,36 @@ class AuthService(
     @Transactional(readOnly = true)
     fun login(username: String, password: String): IssuedToken {
         val user = users.findByUsername(username)
+            ?.takeIf { passwordEncoder.matches(password, it.passwordHash) }
             ?: throw UnauthorizedException("INVALID_CREDENTIALS", "Invalid username or password")
-        if (!passwordEncoder.matches(password, user.passwordHash)) {
-            throw UnauthorizedException("INVALID_CREDENTIALS", "Invalid username or password")
-        }
         return tokens.issue(AuthenticatedUser(user.id, user.username, user.role, user.courierId))
     }
 
     @Transactional
-    override fun createCourierAccount(username: String, rawPassword: String, courierId: UUID): UUID {
+    override fun createCourierAccount(username: String, rawPassword: String, courierId: UUID) {
         if (users.existsByUsername(username)) {
             throw ConflictException("USERNAME_EXISTS", "Username is already in use")
         }
-        val id = UUID.randomUUID()
-        users.save(
-            UserAccount(
-                id = id,
-                username = username,
-                passwordHash = requireNotNull(passwordEncoder.encode(rawPassword)),
-                role = UserRole.COURIER,
-                courierId = courierId,
-                createdAt = clock.instant(),
-            ),
-        )
-        return id
+        createAccount(username, rawPassword, UserRole.COURIER, courierId)
     }
 
     @Transactional
     fun ensureDispatcher(username: String, rawPassword: String) {
         if (!users.existsByUsername(username)) {
-            users.save(
-                UserAccount(
-                    id = UUID.randomUUID(),
-                    username = username,
-                    passwordHash = requireNotNull(passwordEncoder.encode(rawPassword)),
-                    role = UserRole.DISPATCHER,
-                    courierId = null,
-                    createdAt = clock.instant(),
-                ),
-            )
+            createAccount(username, rawPassword, UserRole.DISPATCHER, courierId = null)
         }
+    }
+
+    private fun createAccount(username: String, rawPassword: String, role: UserRole, courierId: UUID?) {
+        users.save(
+            UserAccount(
+                id = UUID.randomUUID(),
+                username = username,
+                passwordHash = requireNotNull(passwordEncoder.encode(rawPassword)),
+                role = role,
+                courierId = courierId,
+                createdAt = clock.instant(),
+            ),
+        )
     }
 }

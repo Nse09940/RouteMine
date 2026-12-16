@@ -1,0 +1,64 @@
+[versions]
+kotlin = "2.3.21"
+springBoot = "4.1.1"
+dependencyManagement = "1.1.7"
+protobufPlugin = "0.9.5"
+ktlintPlugin = "14.0.1"
+ktlint = "1.7.1"
+grpc = "1.83.1"
+protobuf = "4.34.0"
+kafka = "4.1.1"
+coroutines = "1.10.2"
+javaxAnnotation = "1.3.2"
+springdoc = "3.1.1"
+junitPlatform = "1.14.2"
+
+[libraries]
+protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+protobuf-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf" }
+protobuf-protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }
+grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
+grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
+grpc-netty = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
+grpc-codegen = { module = "io.grpc:protoc-gen-grpc-java", version.ref = "grpc" }
+javax-annotation = { module = "javax.annotation:javax.annotation-api", version.ref = "javaxAnnotation" }
+kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
+kotlinx-coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
+jackson-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
+springdoc-webmvc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+spring-starter-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
+spring-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
+spring-starter-oauth2 = { module = "org.springframework.boot:spring-boot-starter-oauth2-resource-server" }
+spring-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
+spring-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+spring-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+flyway-core = { module = "org.flywaydb:flyway-core" }
+flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
+postgresql = { module = "org.postgresql:postgresql" }
+hikari = { module = "com.zaxxer:HikariCP" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple" }
+
+spring-test-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa-test" }
+spring-test-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway-test" }
+spring-test-security = { module = "org.springframework.boot:spring-boot-starter-security-test" }
+spring-test-validation = { module = "org.springframework.boot:spring-boot-starter-validation-test" }
+spring-test-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
+spring-test-containers = { module = "org.springframework.boot:spring-boot-testcontainers" }
+testcontainers-junit = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
+kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+# Routing has no Spring Boot BOM.
+junit-standalone-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitPlatform" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-spring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotlin" }
+kotlin-jpa = { id = "org.jetbrains.kotlin.plugin.jpa", version.ref = "kotlin" }
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "dependencyManagement" }
+protobuf = { id = "com.google.protobuf", version.ref = "protobufPlugin" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintPlugin" }

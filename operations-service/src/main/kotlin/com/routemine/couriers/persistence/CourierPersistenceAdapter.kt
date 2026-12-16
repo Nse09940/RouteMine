@@ -2,6 +2,7 @@ package com.routemine.couriers.persistence
 
 import com.routemine.couriers.application.CourierRepository
 import com.routemine.couriers.domain.Courier
+import com.routemine.couriers.domain.CourierAvailability
 import com.routemine.couriers.domain.Shift
 import org.springframework.stereotype.Repository
 import java.util.UUID
@@ -15,7 +16,8 @@ class CourierPersistenceAdapter(private val courierJpa: SpringDataCourierReposit
 
     override fun lockById(id: UUID): Courier? = courierJpa.lockById(id)?.toDomain()
 
-    override fun findAll(): List<Courier> = courierJpa.findAll().map { it.toDomain() }
+    override fun findAllWithAvailability(): List<CourierAvailability> =
+        courierJpa.findAllWithAvailability().map { CourierAvailability(it.courier.toDomain(), it.shiftOpen) }
 
     override fun findOpenShift(courierId: UUID): Shift? = shiftJpa.findByCourierIdAndEndedAtIsNull(courierId)?.toDomain()
 

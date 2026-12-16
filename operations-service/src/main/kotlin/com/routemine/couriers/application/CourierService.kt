@@ -2,9 +2,9 @@ package com.routemine.couriers.application
 
 import com.routemine.common.error.ConflictException
 import com.routemine.common.error.NotFoundException
+import com.routemine.common.persistence.CreationRequests
 import com.routemine.couriers.domain.Courier
 import com.routemine.couriers.domain.CourierAvailability
-import com.routemine.couriers.domain.Shift
 import com.routemine.identity.application.UserAccountPort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -12,13 +12,24 @@ import java.time.Clock
 import java.util.UUID
 
 @Service
-class CourierService(private val couriers: CourierRepository, private val userAccounts: UserAccountPort, private val clock: Clock) :
-    CourierQuery {
+class CourierService(
+    private val couriers: CourierRepository,
+    private val userAccounts: UserAccountPort,
+    private val clock: Clock,
+    private val requests: CreationRequests,
+) : CourierQuery {
     @Transactional
-    fun create(name: String, maxWeightGrams: Long, username: String, password: String): CourierAvailability {
+    fun create(
+        name: String,
+        maxWeightGrams: Long,
+        username: String,
+        password: String,
+        actorId: UUID,
+        requestId: UUID?,
+    ): CourierAvailability {
         val courier = couriers.save(
             Courier(
-                id = UUID.randomUUID(),
+                id = requests.reserve(actorId, requestId),
                 name = name.trim(),
                 maxWeightGrams = maxWeightGrams,
                 createdAt = clock.instant(),
@@ -29,26 +40,7 @@ class CourierService(private val couriers: CourierRepository, private val userAc
     }
 
     @Transactional(readOnly = true)
-    fun list(): List<CourierAvailability> = couriers.findAll().map {
-        CourierAvailability(it, couriers.findOpenShift(it.id) != null)
-    }
-
-    @Transactional
-    fun openShift(courierId: UUID): Shift {
-        lockCourier(courierId)
-        if (couriers.findOpenShift(courierId) != null) {
-            throw ConflictException("SHIFT_ALREADY_OPEN", "Courier already has an open shift")
-        }
-        return couriers.saveShift(Shift(UUID.randomUUID(), courierId, clock.instant()))
-    }
-
-    @Transactional
-    fun closeShift(courierId: UUID): Shift {
-        lockCourier(courierId)
-        val shift = couriers.findOpenShift(courierId)
-            ?: throw ConflictException("SHIFT_NOT_OPEN", "Courier does not have an open shift")
-        return couriers.saveShift(shift.copy(endedAt = clock.instant()))
-    }
+    fun list(): List<CourierAvailability> = couriers.findAllWithAvailability()
 
     @Transactional
     override fun lockCourier(id: UUID): Courier = couriers.lockById(id)

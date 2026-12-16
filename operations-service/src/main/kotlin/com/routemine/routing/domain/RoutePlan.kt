@@ -5,42 +5,22 @@ import com.routemine.common.error.BusinessRuleException
 import java.time.Instant
 import java.util.UUID
 
-enum class RoutePlanStatus {
-    DRAFT,
-    CONFIRMED,
-    IN_PROGRESS,
-    COMPLETED,
-    CANCELLED,
-}
-
-enum class StopType {
-    PICKUP,
-    DROPOFF,
-}
-
-data class RouteStop(
-    val id: UUID,
-    val routePlanId: UUID,
-    val deliveryId: UUID,
-    val type: StopType,
-    val position: Int,
-    val location: GeoPoint,
-    val distanceFromPreviousMeters: Long,
-)
-
 data class RoutePlan(
     val id: UUID,
     val courierId: UUID,
-    val status: RoutePlanStatus,
+    val status: RoutePlanStatus = RoutePlanStatus.DRAFT,
     val start: GeoPoint,
     val totalDistanceMeters: Long,
-    val version: Long,
+    val version: Long = 0,
     val createdAt: Instant,
-    val confirmedAt: Instant?,
-    val startedAt: Instant?,
-    val completedAt: Instant?,
+    val confirmedAt: Instant? = null,
+    val startedAt: Instant? = null,
+    val completedAt: Instant? = null,
     val stops: List<RouteStop>,
 ) {
+    val deliveryIds: Set<UUID>
+        get() = stops.mapTo(mutableSetOf()) { it.deliveryId }
+
     fun confirm(at: Instant): RoutePlan {
         requireStatus(RoutePlanStatus.DRAFT)
         return copy(status = RoutePlanStatus.CONFIRMED, confirmedAt = at)
