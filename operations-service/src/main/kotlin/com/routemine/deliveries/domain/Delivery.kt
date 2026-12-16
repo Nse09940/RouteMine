@@ -5,24 +5,6 @@ import com.routemine.common.error.BusinessRuleException
 import java.time.Instant
 import java.util.UUID
 
-enum class DeliveryStatus(val isTerminal: Boolean = false) {
-    CREATED,
-    ASSIGNED,
-    PICKED_UP,
-    IN_TRANSIT,
-    DELIVERED(isTerminal = true),
-    CANCELLED(isTerminal = true),
-    PICKUP_FAILED(isTerminal = true),
-    DELIVERY_FAILED,
-    RETURNED(isTerminal = true),
-    ;
-
-    companion object {
-        val carrying = setOf(PICKED_UP, IN_TRANSIT, DELIVERY_FAILED)
-        val unfinishedAssignments = carrying + ASSIGNED
-    }
-}
-
 data class Delivery(
     val id: UUID,
     val description: String,
@@ -32,15 +14,18 @@ data class Delivery(
     val confirmationCodeHash: String,
     val pickup: GeoPoint,
     val dropoff: GeoPoint,
-    val status: DeliveryStatus,
-    val assignedCourierId: UUID?,
-    val routePlanId: UUID?,
-    val version: Long,
+    val status: DeliveryStatus = DeliveryStatus.CREATED,
+    val assignedCourierId: UUID? = null,
+    val routePlanId: UUID? = null,
+    val version: Long = 0,
     val createdAt: Instant,
-    val updatedAt: Instant,
+    val updatedAt: Instant = createdAt,
     val failedConfirmationAttempts: Int = 0,
     val confirmationLockedUntil: Instant? = null,
 ) {
+    val isAvailableForAssignment: Boolean
+        get() = status == DeliveryStatus.CREATED && assignedCourierId == null
+
     fun assign(courierId: UUID, routeId: UUID?, at: Instant): Delivery {
         requireTransition(DeliveryStatus.ASSIGNED)
         return copy(
@@ -81,14 +66,3 @@ data class Delivery(
         }
     }
 }
-
-data class DeliveryEvent(
-    val id: Long? = null,
-    val deliveryId: UUID,
-    val fromStatus: DeliveryStatus?,
-    val toStatus: DeliveryStatus,
-    val actorUserId: UUID?,
-    val occurredAt: Instant,
-)
-
-data class PlanningDelivery(val id: UUID, val weightGrams: Long, val pickup: GeoPoint, val dropoff: GeoPoint)

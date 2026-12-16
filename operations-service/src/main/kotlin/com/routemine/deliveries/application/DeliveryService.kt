@@ -1,10 +1,10 @@
 package com.routemine.deliveries.application
 
-import com.routemine.common.domain.GeoPoint
 import com.routemine.common.error.BusinessRuleException
 import com.routemine.common.error.ConflictException
 import com.routemine.common.error.ForbiddenException
 import com.routemine.common.error.NotFoundException
+import com.routemine.common.persistence.CreationRequests
 import com.routemine.couriers.application.CourierQuery
 import com.routemine.deliveries.domain.Delivery
 import com.routemine.deliveries.domain.DeliveryEvent
@@ -17,16 +17,6 @@ import java.time.Clock
 import java.time.Duration
 import java.util.UUID
 
-data class NewDelivery(
-    val description: String,
-    val weightGrams: Long,
-    val recipientName: String,
-    val recipientPhone: String,
-    val confirmationCode: String,
-    val pickup: GeoPoint,
-    val dropoff: GeoPoint,
-)
-
 @Service
 class DeliveryService(
     private val deliveries: DeliveryRepository,
@@ -34,42 +24,27 @@ class DeliveryService(
     private val clock: Clock,
     private val couriers: CourierQuery,
     private val routePolicy: DeliveryRoutePolicy,
+    private val requests: CreationRequests,
 ) : DeliveryOperations {
     @Transactional
-    fun create(command: NewDelivery, actorUserId: UUID): Delivery {
-        val now = clock.instant()
-        val delivery = deliveries.save(
-            Delivery(
-                id = UUID.randomUUID(),
-                description = command.description.trim(),
-                weightGrams = command.weightGrams,
-                recipientName = command.recipientName.trim(),
-                recipientPhone = command.recipientPhone.trim(),
-                confirmationCodeHash = requireNotNull(passwordEncoder.encode(command.confirmationCode)),
-                pickup = command.pickup,
-                dropoff = command.dropoff,
-                status = DeliveryStatus.CREATED,
-                assignedCourierId = null,
-                routePlanId = null,
-                version = 0,
-                createdAt = now,
-                updatedAt = now,
-            ),
+    fun create(command: NewDelivery, actorUserId: UUID, requestId: UUID?): Delivery {
+        val delivery = Delivery(
+            id = requests.reserve(actorUserId, requestId),
+            description = command.description.trim(),
+            weightGrams = command.weightGrams,
+            recipientName = command.recipientName.trim(),
+            recipientPhone = command.recipientPhone.trim(),
+            confirmationCodeHash = requireNotNull(passwordEncoder.encode(command.confirmationCode)),
+            pickup = command.pickup,
+            dropoff = command.dropoff,
+            createdAt = clock.instant(),
         )
-        deliveries.saveEvent(
-            DeliveryEvent(
-                deliveryId = delivery.id,
-                fromStatus = null,
-                toStatus = DeliveryStatus.CREATED,
-                actorUserId = actorUserId,
-                occurredAt = now,
-            ),
-        )
-        return delivery
+        return saveTransition(null, delivery, actorUserId)
     }
 
     @Transactional(readOnly = true)
-    fun get(id: UUID): Delivery = find(id)
+    fun get(id: UUID): Delivery = deliveries.findById(id)
+        ?: throw NotFoundException("DELIVERY_NOT_FOUND", "Delivery $id was not found")
 
     @Transactional(readOnly = true)
     fun list(status: DeliveryStatus?): List<Delivery> = deliveries.findAll(status)
@@ -79,13 +54,13 @@ class DeliveryService(
 
     @Transactional(readOnly = true)
     fun history(id: UUID): List<DeliveryEvent> {
-        find(id)
+        get(id)
         return deliveries.findEvents(id)
     }
 
     @Transactional
     fun cancel(id: UUID, actorUserId: UUID): Delivery {
-        val current = find(id)
+        val current = get(id)
         val cancelled = current.transitionTo(DeliveryStatus.CANCELLED, clock.instant())
         return saveTransition(current.status, cancelled, actorUserId)
     }
@@ -93,7 +68,7 @@ class DeliveryService(
     @Transactional(noRollbackFor = [ConfirmationCodeException::class])
     fun courierTransition(id: UUID, target: DeliveryStatus, courierId: UUID, actorUserId: UUID, code: String? = null): Delivery {
         // Serialize load changes, assignments and route lifecycle operations for this courier.
-        val courier = couriers.lockCourier(courierId)
+        val courier = couriers.lockAvailable(courierId)
         val current = deliveries.lockAllByIds(setOf(id)).singleOrNull()
             ?: throw NotFoundException("DELIVERY_NOT_FOUND", "Delivery $id was not found")
         if (current.assignedCourierId != courierId) {
@@ -103,12 +78,12 @@ class DeliveryService(
         val routeStatuses = current.routePlanId?.let(deliveries::findRouteStatuses).orEmpty()
         routePolicy.validateTransition(current, target, routeStatuses)
         if (target == DeliveryStatus.PICKED_UP) {
-            var remaining = courier.maxWeightGrams
-            for (weight in deliveries.findCarriedWeights(courierId) + current.weightGrams) {
+            val weights = deliveries.findCarriedWeights(courierId) + current.weightGrams
+            weights.fold(courier.maxWeightGrams) { remaining, weight ->
                 if (weight > remaining) {
                     throw BusinessRuleException("CAPACITY_EXCEEDED", "Pickup exceeds courier capacity")
                 }
-                remaining -= weight
+                remaining - weight
             }
         }
         val verified = if (target == DeliveryStatus.DELIVERED) {
@@ -148,68 +123,49 @@ class DeliveryService(
     @Transactional(readOnly = true)
     override fun getForPlanning(ids: Set<UUID>): List<PlanningDelivery> {
         require(ids.isNotEmpty()) { "At least one delivery is required" }
-        val found = deliveries.findAllByIds(ids)
-        if (found.size != ids.size) {
-            throw NotFoundException("DELIVERY_NOT_FOUND", "One or more deliveries were not found")
-        }
-        found.forEach {
-            if (it.status != DeliveryStatus.CREATED || it.assignedCourierId != null) {
+        return deliveries.findAllByIds(ids).requireAllFound(ids).map {
+            if (!it.isAvailableForAssignment) {
                 throw ConflictException("DELIVERY_NOT_AVAILABLE", "Delivery ${it.id} is not available for planning")
             }
+            PlanningDelivery(it.id, it.weightGrams, it.pickup, it.dropoff)
         }
-        return found.map { PlanningDelivery(it.id, it.weightGrams, it.pickup, it.dropoff) }
     }
 
-    override fun assignAll(ids: Set<UUID>, courierId: UUID, routePlanId: UUID?, actorUserId: UUID): List<UUID> {
-        val locked = deliveries.lockAllByIds(ids)
-        if (locked.size != ids.size) {
-            throw NotFoundException("DELIVERY_NOT_FOUND", "One or more deliveries were not found")
-        }
+    override fun assignAll(ids: Set<UUID>, courierId: UUID, routePlanId: UUID?, actorUserId: UUID) {
+        val locked = deliveries.lockAllByIds(ids).requireAllFound(ids)
         val now = clock.instant()
         val assigned = locked.map { delivery ->
-            if (delivery.status != DeliveryStatus.CREATED || delivery.assignedCourierId != null) {
+            if (!delivery.isAvailableForAssignment) {
                 throw ConflictException("DELIVERY_NOT_AVAILABLE", "Delivery ${delivery.id} was already changed")
             }
             delivery.assign(courierId, routePlanId, now)
         }
         deliveries.saveAll(assigned)
-        assigned.forEach {
-            deliveries.saveEvent(
-                DeliveryEvent(
-                    deliveryId = it.id,
-                    fromStatus = DeliveryStatus.CREATED,
-                    toStatus = DeliveryStatus.ASSIGNED,
-                    actorUserId = actorUserId,
-                    occurredAt = now,
-                ),
-            )
-        }
-        return assigned.map { it.id }
+        assigned.forEach { recordEvent(it, DeliveryStatus.CREATED, actorUserId) }
     }
 
     @Transactional(readOnly = true)
-    override fun allTerminal(ids: Set<UUID>): Boolean {
-        val found = deliveries.findAllByIds(ids)
-        if (found.size != ids.size) {
+    override fun allTerminal(ids: Set<UUID>): Boolean = deliveries.findAllByIds(ids).requireAllFound(ids).all { it.status.isTerminal }
+
+    private fun List<Delivery>.requireAllFound(ids: Set<UUID>): List<Delivery> {
+        if (size != ids.size) {
             throw NotFoundException("DELIVERY_NOT_FOUND", "One or more deliveries were not found")
         }
-        return found.all { it.status.isTerminal }
+        return this
     }
 
-    private fun saveTransition(previousStatus: DeliveryStatus, updated: Delivery, actorUserId: UUID): Delivery {
-        val saved = deliveries.save(updated)
+    private fun saveTransition(previousStatus: DeliveryStatus?, updated: Delivery, actorUserId: UUID): Delivery =
+        deliveries.save(updated).also { recordEvent(it, previousStatus, actorUserId) }
+
+    private fun recordEvent(delivery: Delivery, previousStatus: DeliveryStatus?, actorUserId: UUID) {
         deliveries.saveEvent(
             DeliveryEvent(
-                deliveryId = saved.id,
+                deliveryId = delivery.id,
                 fromStatus = previousStatus,
-                toStatus = saved.status,
+                toStatus = delivery.status,
                 actorUserId = actorUserId,
-                occurredAt = saved.updatedAt,
+                occurredAt = delivery.updatedAt,
             ),
         )
-        return saved
     }
-
-    private fun find(id: UUID): Delivery = deliveries.findById(id)
-        ?: throw NotFoundException("DELIVERY_NOT_FOUND", "Delivery $id was not found")
 }

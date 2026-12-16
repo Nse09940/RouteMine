@@ -1,0 +1,40 @@
+[versions]
+kotlin = "2.4.21"
+agp = "9.3.1"
+compileSdk = "37"
+compileSdkMinor = "1"
+minSdk = "26"
+compose = "1.13.0"
+lifecycle = "2.11.0"
+ktor = "3.6.1"
+coroutines = "1.11.0"
+
+[plugins]
+kmp = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+androidApplication = { id = "com.android.application", version.ref = "agp" }
+androidKmp = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+compose = { id = "org.jetbrains.compose", version.ref = "compose" }
+composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+
+[libraries]
+backhandler = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version = "1.1.0" }
+activity = { module = "androidx.activity:activity-compose", version = "1.13.0" }
+material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose" }
+ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
+ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose" }
+foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
+runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }
+navigation = { module = "org.jetbrains.androidx.navigation:navigation-compose", version = "2.10.0" }
+viewmodel = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+lifecycle = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+ktor-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
+ktor-content = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
+ktor-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ktor-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.12.0" }
+coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }

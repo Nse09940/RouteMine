@@ -1,23 +1,57 @@
-# Gradle and Kotlin generated files
+# Gradle and Kotlin (backend and the separate client build)
 .gradle/
 .kotlin/
 build/
 out/
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+!client/gradle/wrapper/gradle-wrapper.jar
+
+# Android SDK, native caches and generated packages
+local.properties
+.externalNativeBuild/
+.cxx/
+captures/
+*.apk
+*.aab
+*.apks
+*.aar
+*.dex
+
+# Desktop packages and local transfer bundles
+/dist/
+*.app/
+*.dmg
+*.pkg
+*.exe
+*.msi
+*.deb
+*.rpm
+
+# Personal defense notes
+/docs/DEFENSE.md
 
 # IDE settings
 .idea/
 .vscode/
+.fleet/
 *.iml
 *.ipr
 *.iws
+*.swp
+*~
 
-# Local configuration and secrets
+# Local configuration, credentials and signing keys
 .env
 .env.*
 !.env.example
 !.env.*.example
 application-local.yml
 application-local.yaml
+application-local.properties
+keystore.properties
+signing.properties
 *.key
 *.pem
 *.p12
@@ -25,16 +59,24 @@ application-local.yaml
 *.jks
 *.keystore
 
-# Logs, process files and JVM dumps
+# Python (tests/e2e.py)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Logs, process files and diagnostics
 logs/
 *.log
 *.pid
 *.hprof
+*.jfr
 hs_err_pid*
 replay_pid*
 
 # Operating system files
 .DS_Store
+._*
+__MACOSX/
 Thumbs.db
-Desktop.ini
-
+[Dd]esktop.ini

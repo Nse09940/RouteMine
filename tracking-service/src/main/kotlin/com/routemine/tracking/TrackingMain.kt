@@ -1,7 +1,6 @@
 package com.routemine.tracking
 
 import com.routemine.tracking.api.TrackingGrpcApi
-import com.routemine.tracking.application.DeliveryTimeline
 import com.routemine.tracking.infrastructure.KafkaTrackingConsumer
 import com.routemine.tracking.infrastructure.PostgresTimeline
 import com.zaxxer.hikari.HikariConfig
@@ -22,7 +21,7 @@ fun main() {
         },
     )
     Flyway.configure().dataSource(database).load().migrate()
-    val timeline = DeliveryTimeline(PostgresTimeline(database))
+    val timeline = PostgresTimeline(database)
     val consumer = KafkaTrackingConsumer(
         timeline,
         env["KAFKA_BOOTSTRAP_SERVERS"] ?: "localhost:9092",

@@ -78,7 +78,8 @@ services:
       tracking-db:
         condition: service_healthy
       kafka:
-        condition: service_healthy
+        condition: service_started
+        required: false
     healthcheck:
       test: ["CMD", "bash", "-ec", "</dev/tcp/localhost/9091"]
       interval: 3s
@@ -100,6 +101,7 @@ services:
       ROUTING_ADDRESS: routing:9090
       TRACKING_ADDRESS: tracking:9091
       GRPC_TIMEOUT_MS: ${GRPC_TIMEOUT_MS:-1500}
+      JWT_TTL: ${JWT_TTL:-PT8H}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JAVA_TOOL_OPTIONS: "-Xmx384m"
     ports:
@@ -107,6 +109,15 @@ services:
     depends_on:
       operations-db:
         condition: service_healthy
+      routing:
+        condition: service_started
+        required: false
+      tracking:
+        condition: service_started
+        required: false
+      kafka:
+        condition: service_started
+        required: false
     healthcheck:
       test: ["CMD", "bash", "-ec", "</dev/tcp/localhost/8080"]
       interval: 3s

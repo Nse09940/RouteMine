@@ -5,11 +5,11 @@ import com.routemine.contracts.v1.DeliveryStatusEvent
 import jakarta.annotation.PreDestroy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -33,35 +33,38 @@ class DeliveryOutbox(
     private val jdbc: JdbcTemplate,
     @Value("\${routemine.events.bootstrap-servers}") private val brokers: String,
     @Value("\${routemine.events.topic}") private val topic: String,
-) : ApplicationRunner,
-    AutoCloseable {
+) : ApplicationRunner {
     private val logger = LoggerFactory.getLogger(javaClass)
-    private val scope = CoroutineScope(Job() + Dispatchers.IO)
+    private val scope = CoroutineScope(Dispatchers.IO)
 
     override fun run(args: ApplicationArguments) {
         scope.launch {
             while (isActive) {
                 try {
-                    val producer = KafkaProducer(producerConfig(), StringSerializer(), ByteArraySerializer())
-                    try {
-                        while (isActive) {
-                            val events = pendingEvents()
-                            for (event in events) {
-                                ensureActive()
-                                producer.send(ProducerRecord(topic, event.deliveryId, event.toByteArray())).get(4, TimeUnit.SECONDS)
-                                jdbc.update("UPDATE delivery_events SET published_at = now() WHERE id = ?", event.eventId)
-                            }
-                            if (events.isEmpty()) delay(250)
-                        }
-                    } finally {
-                        producer.close(Duration.ofSeconds(2))
-                    }
+                    publish()
                 } catch (exception: Exception) {
                     ensureActive()
                     logger.warn("Delivery events remain in outbox, will retry: {}", exception.javaClass.simpleName)
                     delay(1_000)
                 }
             }
+        }
+    }
+
+    private suspend fun CoroutineScope.publish() {
+        val producer = KafkaProducer(producerConfig(), StringSerializer(), ByteArraySerializer())
+        try {
+            while (isActive) {
+                val events = pendingEvents()
+                for (event in events) {
+                    ensureActive()
+                    producer.send(ProducerRecord(topic, event.deliveryId, event.toByteArray())).get(4, TimeUnit.SECONDS)
+                    jdbc.update("UPDATE delivery_events SET published_at = now() WHERE id = ?", event.eventId)
+                }
+                if (events.isEmpty()) delay(250)
+            }
+        } finally {
+            producer.close(Duration.ofSeconds(2))
         }
     }
 
@@ -91,8 +94,9 @@ class DeliveryOutbox(
     )
 
     @PreDestroy
-    override fun close() {
+    fun stop() {
         scope.cancel()
-        runBlocking { withTimeoutOrNull(8_000) { scope.coroutineContext[Job]?.join() } }
+        val stopped = runBlocking { withTimeoutOrNull(8_000) { scope.coroutineContext.job.join() } != null }
+        if (!stopped) logger.warn("Timed out stopping the delivery outbox")
     }
 }

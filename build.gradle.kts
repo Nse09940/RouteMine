@@ -1,16 +1,19 @@
 plugins {
     base
-    id("org.jetbrains.kotlin.jvm") version "2.3.21" apply false
-    id("org.jetbrains.kotlin.plugin.spring") version "2.3.21" apply false
-    id("org.jetbrains.kotlin.plugin.jpa") version "2.3.21" apply false
-    id("org.springframework.boot") version "4.1.1" apply false
-    id("io.spring.dependency-management") version "1.1.7" apply false
-    id("com.google.protobuf") version "0.9.5" apply false
-    id("org.jlleitschuh.gradle.ktlint") version "14.0.1"
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.spring) apply false
+    alias(libs.plugins.kotlin.jpa) apply false
+    alias(libs.plugins.spring.boot) apply false
+    alias(libs.plugins.spring.dependency.management) apply false
+    alias(libs.plugins.protobuf) apply false
+    alias(libs.plugins.ktlint)
 }
 
+val ktlintPluginId = libs.plugins.ktlint.get().pluginId
+val ktlintVersion = libs.versions.ktlint
+
 ktlint {
-    version.set("1.7.1")
+    version.set(ktlintVersion)
 }
 
 allprojects {
@@ -23,9 +26,9 @@ subprojects {
     group = "com.routemine"
     version = "0.2.0"
 
-    apply(plugin = "org.jlleitschuh.gradle.ktlint")
+    apply(plugin = ktlintPluginId)
     extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
-        version.set("1.7.1")
+        version.set(ktlintVersion)
     }
 
     tasks.withType<Test>().configureEach {

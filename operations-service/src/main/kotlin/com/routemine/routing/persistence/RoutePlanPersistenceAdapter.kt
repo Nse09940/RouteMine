@@ -13,8 +13,10 @@ class RoutePlanPersistenceAdapter(
     private val routeJpa: SpringDataRoutePlanRepository,
     private val stopJpa: SpringDataRouteStopRepository,
 ) : RoutePlanRepository {
+    private val activeStatuses = setOf(RoutePlanStatus.CONFIRMED, RoutePlanStatus.IN_PROGRESS)
+
     override fun save(routePlan: RoutePlan): RoutePlan {
-        val saved = routeJpa.save(routePlan.toEntity())
+        val saved = routeJpa.saveAndFlush(routePlan.toEntity())
         if (routePlan.stops.isNotEmpty()) {
             stopJpa.saveAll(routePlan.stops.map { it.toEntity() })
         }
@@ -25,11 +27,10 @@ class RoutePlanPersistenceAdapter(
 
     override fun lockById(id: UUID): RoutePlan? = routeJpa.lockById(id)?.withStops()
 
-    override fun findActiveByCourierId(courierId: UUID): RoutePlan? = routeJpa
-        .findFirstByCourierIdAndStatusIn(
-            courierId,
-            setOf(RoutePlanStatus.CONFIRMED, RoutePlanStatus.IN_PROGRESS),
-        )?.withStops()
+    override fun hasActiveRoute(courierId: UUID): Boolean = routeJpa.existsByCourierIdAndStatusIn(courierId, activeStatuses)
+
+    override fun findActiveByCourierId(courierId: UUID): RoutePlan? =
+        routeJpa.findFirstByCourierIdAndStatusIn(courierId, activeStatuses)?.withStops()
 
     private fun RoutePlanEntity.withStops() = toDomain(stopJpa.findAllByRoutePlanIdOrderByPosition(id))
 

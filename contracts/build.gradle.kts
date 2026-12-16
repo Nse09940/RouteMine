@@ -1,29 +1,27 @@
 plugins {
     `java-library`
-    id("com.google.protobuf")
+    alias(libs.plugins.protobuf)
 }
-
-val grpcVersion = property("grpcVersion") as String
-val protobufVersion = property("protobufVersion") as String
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(21))
 }
 
 dependencies {
-    api("com.google.protobuf:protobuf-java:$protobufVersion")
-    api("io.grpc:grpc-protobuf:$grpcVersion")
-    api("io.grpc:grpc-stub:$grpcVersion")
-    compileOnly("javax.annotation:javax.annotation-api:1.3.2")
+    api(libs.protobuf.java)
+    api(libs.protobuf.util)
+    api(libs.grpc.protobuf)
+    api(libs.grpc.stub)
+    compileOnly(libs.javax.annotation)
 }
 
 protobuf {
     protoc {
-        artifact = "com.google.protobuf:protoc:$protobufVersion"
+        artifact = libs.protobuf.protoc.get().toString()
     }
     plugins {
         create("grpc") {
-            artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion"
+            artifact = libs.grpc.codegen.get().toString()
         }
     }
     generateProtoTasks {

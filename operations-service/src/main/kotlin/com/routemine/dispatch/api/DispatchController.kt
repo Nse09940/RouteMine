@@ -9,9 +9,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import java.util.UUID
-
-data class ManualAssignmentRequest(val deliveryId: UUID, val courierId: UUID)
 
 @RestController
 @RequestMapping("/api/v1/assignments")
@@ -19,7 +16,7 @@ class DispatchController(private val service: DispatchService, private val curre
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('DISPATCHER')")
-    fun assign(@RequestBody request: ManualAssignmentRequest) {
+    fun assign(@RequestBody request: ManualAssignment.Request): ManualAssignment.Response {
         service.assign(request.deliveryId, request.courierId, currentActor.userId())
     }
 }

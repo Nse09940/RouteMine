@@ -1,14 +1,14 @@
 package com.routemine.tracking.infrastructure
 
+import com.routemine.tracking.application.DeliveryTimeline
 import com.routemine.tracking.application.StatusEvent
-import com.routemine.tracking.application.TimelineRepository
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 import javax.sql.DataSource
 
-class PostgresTimeline(private val database: DataSource) : TimelineRepository {
-    override fun insert(event: StatusEvent) {
+class PostgresTimeline(private val database: DataSource) : DeliveryTimeline {
+    override fun record(event: StatusEvent) {
         database.connection.use { connection ->
             connection.prepareStatement(
                 """

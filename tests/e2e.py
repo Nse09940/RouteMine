@@ -25,10 +25,10 @@ ENV = {
 }
 
 
-def compose(*args, capture=False, check=True):
+def compose(*args, capture=False, check=True, stdin=None):
     return subprocess.run(
         ["docker", "compose", "--project-name", PROJECT, *args],
-        cwd=ROOT, env=ENV, check=check, text=True, capture_output=capture, timeout=900,
+        cwd=ROOT, env=ENV, check=check, text=True, input=stdin, capture_output=capture, timeout=900,
     )
 
 
@@ -105,6 +105,13 @@ def run():
         return [event["toStatus"] for event in api.request("GET", f"/deliveries/{delivery_id}/tracking", token=dispatcher)]
 
     delivery_id = create()
+    # Use the same key so the next delivery event must pass these records in the same partition.
+    compose(
+        "exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-producer.sh", "--sync",
+        "--bootstrap-server", "localhost:9092", "--topic", "routemine.delivery-status.v1",
+        "--property", "parse.key=true", "--property", "key.separator=|", "--property", "null.marker=NULL",
+        stdin=f"{delivery_id}|NULL\n{delivery_id}|invalid-protobuf\n",
+    )
     draft = plan(delivery_id)
     route_id = draft["id"]
     assert draft["status"] == "DRAFT"
@@ -121,7 +128,7 @@ def run():
     assert api.request("POST", f"/courier/routes/{route_id}/complete", token=courier)["status"] == "COMPLETED"
     expected_statuses = ["CREATED", "ASSIGNED", "PICKED_UP", "IN_TRANSIT", "DELIVERED"]
     wait_for(lambda: tracking(delivery_id) == expected_statuses, "Kafka tracking projection")
-    print("PASS REST → gRPC routing → delivery → Kafka → tracking through gRPC", flush=True)
+    print("PASS REST → gRPC routing → delivery → Kafka → tracking after null and malformed records", flush=True)
 
     assert plan(create(11_000), 422)["code"] == "CAPACITY_EXCEEDED"
     order = create()
