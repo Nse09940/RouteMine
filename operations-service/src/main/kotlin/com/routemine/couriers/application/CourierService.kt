@@ -50,9 +50,11 @@ class CourierService(
     override fun lockAvailable(id: UUID): Courier = requireOpenShift(lockCourier(id))
 
     @Transactional(readOnly = true)
-    override fun getAvailable(id: UUID): Courier = requireOpenShift(
-        couriers.findById(id) ?: throw NotFoundException("COURIER_NOT_FOUND", "Courier $id was not found"),
-    )
+    fun get(id: UUID): Courier = couriers.findById(id)
+        ?: throw NotFoundException("COURIER_NOT_FOUND", "Courier $id was not found")
+
+    @Transactional(readOnly = true)
+    override fun getAvailable(id: UUID): Courier = requireOpenShift(get(id))
 
     private fun requireOpenShift(courier: Courier): Courier {
         if (couriers.findOpenShift(courier.id) == null) {

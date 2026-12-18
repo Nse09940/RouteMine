@@ -54,6 +54,7 @@ class CourierController(private val service: CourierService, private val shifts:
         courier.maxWeightGrams,
         shiftOpen,
         courier.createdAt,
+        availableForRoute,
     )
 
     private fun Shift.toResponse() = ShiftResponse(id, courierId, startedAt, endedAt)

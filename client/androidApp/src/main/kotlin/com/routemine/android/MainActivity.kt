@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
                 pending.value?.invoke(allowed)
                 pending.value = null
             }
-            App("http://10.0.2.2:8080") { address, connect ->
+            App("http://10.0.2.2:8080", mobile = true) { address, connect ->
                 if (Build.VERSION.SDK_INT >= 37 && requiresPermission(address)) {
                     pending.value = connect
                     permission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)

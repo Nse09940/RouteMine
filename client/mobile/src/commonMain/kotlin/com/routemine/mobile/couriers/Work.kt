@@ -2,6 +2,7 @@ package com.routemine.mobile.couriers
 
 import com.routemine.mobile.deliveries.Delivery
 import com.routemine.mobile.routes.RoutePlan
+import com.routemine.mobile.maps.pins
 
 data class Work(
     val shiftOpen: Boolean,
@@ -15,6 +16,20 @@ data class Work(
             item == null -> true
             stop.isPickup -> item.status == "ASSIGNED"
             else -> !item.finished && item.status != "DELIVERY_FAILED"
+        }
+    }
+    // Before departure show the plan. During the trip show only the last visit and the next task.
+    internal val mapPins = route?.pins(next?.position).orEmpty().let { pins ->
+        when {
+            route?.status == "CONFIRMED" -> pins
+            next == null -> emptyList()
+            else -> {
+                val previous = stops.takeWhile { it != next }.lastOrNull {
+                    deliveries[it.deliveryId]?.status != "CANCELLED" &&
+                        (it.isPickup || deliveries[it.deliveryId]?.status != "PICKUP_FAILED")
+                }
+                pins.filter { it.next || it.label == (previous?.position?.toString() ?: "С") }
+            }
         }
     }
     val returns = deliveries.values.filter { it.status == "DELIVERY_FAILED" }

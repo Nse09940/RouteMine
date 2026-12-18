@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 internal open class RequestModel : ViewModel() {
     data class State(
         val pending: String? = null,
+        val blocking: Boolean = true,
         val error: String? = null,
         val uncertain: Boolean = false,
         val code: String? = null,
@@ -27,10 +28,10 @@ internal open class RequestModel : ViewModel() {
 
     protected open fun onSessionExpired() = Unit
 
-    protected fun runRequest(label: String, writing: Boolean = false, action: suspend () -> Unit) {
+    protected fun runRequest(label: String, writing: Boolean = false, blocking: Boolean = true, action: suspend () -> Unit) {
         val before = current.value
         if (before.pending != null || (writing && before.uncertain)) return
-        if (!current.compareAndSet(before, State(pending = label))) return
+        if (!current.compareAndSet(before, State(pending = label, blocking = blocking))) return
         viewModelScope.launch {
             try {
                 action()

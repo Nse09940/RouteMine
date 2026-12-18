@@ -1,22 +1,35 @@
 package com.routemine.mobile.couriers
 
+import androidx.lifecycle.viewModelScope
 import com.routemine.mobile.deliveries.validCode
+import com.routemine.mobile.maps.WalkingPath
 import com.routemine.mobile.network.CourierRepository
 import com.routemine.mobile.ui.RequestModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 
 internal class WorkViewModel(private val repository: CourierRepository) : RequestModel() {
     val work = MutableStateFlow<Work?>(null)
+    val path = MutableStateFlow<WalkingPath?>(null)
     val code = MutableStateFlow("")
     val notice = MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            path.collectLatest { if (it != null && it.automatic) it.load() }
+        }
+    }
 
     private suspend fun refresh() {
         val updated = repository.work()
         if (work.value?.taskId != updated.taskId) code.value = ""
+        val points = updated.mapPins.map { it.point }.ifEmpty { null }
+        if (points != path.value?.points) path.value = points?.let(::WalkingPath)
         work.value = updated
     }
 
-    fun load() = runRequest("Обновляем смену…") {
+    fun load() = runRequest("Обновляем смену…", blocking = false) {
         notice.value = null
         refresh()
     }

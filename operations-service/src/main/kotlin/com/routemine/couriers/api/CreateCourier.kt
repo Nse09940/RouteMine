@@ -18,5 +18,12 @@ object CreateCourier {
     )
 
     @Schema(name = "CourierResponse")
-    data class Response(val id: UUID, val name: String, val maxWeightGrams: Long, val shiftOpen: Boolean, val createdAt: Instant)
+    data class Response(
+        val id: UUID,
+        val name: String,
+        val maxWeightGrams: Long,
+        val shiftOpen: Boolean,
+        val createdAt: Instant,
+        val availableForRoute: Boolean,
+    )
 }

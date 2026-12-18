@@ -21,6 +21,9 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(libs.mapcompose)
+            implementation(libs.okhttp)
+            implementation(libs.kotlinx.io)
             implementation(libs.runtime)
             implementation(libs.foundation)
             implementation(libs.ui)

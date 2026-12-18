@@ -2,6 +2,8 @@ package com.routemine.mobile
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.routemine.mobile.auth.LoginViewModel
+import com.routemine.mobile.auth.Profile
+import com.routemine.mobile.auth.ProfileViewModel
 import com.routemine.mobile.couriers.CourierForm
 import com.routemine.mobile.couriers.CouriersViewModel
 import com.routemine.mobile.deliveries.DeliveryForm
@@ -9,17 +11,19 @@ import com.routemine.mobile.deliveries.DeliveryViewModel
 import com.routemine.mobile.deliveries.PointInput
 import com.routemine.mobile.network.*
 import com.routemine.mobile.routes.PlanViewModel
+import com.routemine.mobile.routes.PlanViewModel.Step
+import com.routemine.mobile.routes.RoutePlan
 import com.routemine.mobile.ui.RequestModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
+import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import kotlinx.io.EOFException
 import kotlinx.io.IOException
-import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NetworkTest {
@@ -140,6 +144,79 @@ class NetworkTest {
             assertTrue(work.shiftOpen)
             assertNull(work.route)
             assertTrue(work.canClose)
+        }
+    }
+
+    @Test
+    fun addingOrdersKeepsPreviousSelectionAndEnforcesEightEvenFromDetails() {
+        HttpClient(MockEngine { error("No request expected") }).use { client ->
+            val model = PlanViewModel(DispatcherRepository(Api(client, "https://example.test")))
+            model.addOrder("0")
+            assertEquals(Step.COURIER, model.form.value.step)
+            val draft = RoutePlan("plan", "c", "DRAFT", 0, emptyList())
+            model.form.value = model.form.value.copy(step = Step.REVIEW, courierId = "c", draft = draft)
+            model.addOrder("0")
+            assertEquals(draft, model.form.value.draft)
+            repeat(9) { model.addOrder(it.toString()) }
+            assertEquals(Step.ORDERS, model.form.value.step)
+            assertNull(model.form.value.draft)
+            assertEquals((0..7).map(Int::toString).toSet(), model.form.value.selected)
+            model.reset()
+            assertEquals(PlanViewModel.Form(), model.form.value)
+        }
+    }
+
+    @Test
+    fun refreshKeepsValidDraftThenRewindsToFirstChangedStep() = runTest {
+        var free = true
+        var status = "CREATED"
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("couriers")) {
+                respond("""[{"id":"c","name":"A","maxWeightGrams":5000,"shiftOpen":true,"availableForRoute":$free}]""", headers = json)
+            } else {
+                val point = """{"latitude":1,"longitude":2}"""
+                respond("""[{"id":"d","description":"Box","weightGrams":900,"recipientName":"A","recipientPhone":"0",
+                    "pickup":$point,"dropoff":$point,"status":"$status"}]""", headers = json)
+            }
+        }
+        HttpClient(engine) { configureApi() }.use { client ->
+            val model = PlanViewModel(DispatcherRepository(Api(client, "https://example.test")))
+            val draft = RoutePlan("plan", "c", "DRAFT", 0, emptyList())
+            model.form.value = PlanViewModel.Form(step = Step.REVIEW, courierId = "c", selected = setOf("d"),
+                start = PointInput("1", "2"), draft = draft)
+            model.load()
+            model.request.firstIdle()
+            assertEquals(draft, model.form.value.draft)
+            status = "CANCELLED"
+            model.load()
+            model.request.firstIdle()
+            assertEquals(Step.ORDERS, model.form.value.step)
+            assertTrue(model.form.value.selected.isEmpty())
+            assertNotNull(model.form.value.notice)
+            assertNull(model.form.value.draft)
+            free = false
+            model.load()
+            model.request.firstIdle()
+            assertEquals(Step.COURIER, model.form.value.step)
+            assertNull(model.form.value.courierId)
+            assertEquals(PointInput("1", "2"), model.form.value.start)
+        }
+    }
+
+    @Test
+    fun failedStatisticsLeaveProfileAccessibleWithoutFakeTotals() = runTest {
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath.endsWith("/me")) {
+                respond("""{"username":"qa","role":"COURIER","name":"Вера","shiftOpen":false}""", headers = json)
+            } else respond("{}", HttpStatusCode.ServiceUnavailable, json)
+        }
+        HttpClient(engine) { configureApi() }.use { client ->
+            val model = ProfileViewModel(Api(client, "https://example.test"), Profile("qa", "COURIER"))
+            model.load()
+            assertNotNull(model.request.firstIdle().error)
+            assertNull(model.stats.value)
+            assertEquals("Вера", model.profile.value.name)
+            assertEquals(false, model.profile.value.shiftOpen)
         }
     }
 

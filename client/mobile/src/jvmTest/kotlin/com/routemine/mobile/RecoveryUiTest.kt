@@ -79,6 +79,7 @@ class RecoveryUiTest {
             val (status, body) = when (exchange.requestURI.path.removePrefix("/api/v1/")) {
                 "auth/login" -> 200 to """{"accessToken":"${UUID.randomUUID()}"}"""
                 "me" -> 200 to """{"userId":"1","username":"qa","role":"DISPATCHER"}"""
+                "me/stats" -> 200 to """{"created":2,"assigned":1}"""
                 "deliveries" -> 200 to "[]"
                 "couriers" -> if (exchange.requestMethod == "GET") 200 to "[]" else {
                     attempts.incrementAndGet()
@@ -137,7 +138,11 @@ class RecoveryUiTest {
                 assertEquals(1, attempts.get())
                 click("Назад")
                 see("Курьеров пока нет")
+                onNodeWithContentDescription("Личный профиль").performSemanticsAction(SemanticsActions.OnClick)
+                mainClock.advanceTimeBy(600)
+                see("Выйти")
                 click("Выйти")
+                onAllNodesWithText("Выйти").onLast().performSemanticsAction(SemanticsActions.OnClick)
                 see("Войти")
             }
         } finally {

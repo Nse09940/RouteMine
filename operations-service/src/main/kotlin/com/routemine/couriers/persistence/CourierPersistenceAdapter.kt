@@ -17,7 +17,7 @@ class CourierPersistenceAdapter(private val courierJpa: SpringDataCourierReposit
     override fun lockById(id: UUID): Courier? = courierJpa.lockById(id)?.toDomain()
 
     override fun findAllWithAvailability(): List<CourierAvailability> =
-        courierJpa.findAllWithAvailability().map { CourierAvailability(it.courier.toDomain(), it.shiftOpen) }
+        courierJpa.findAllWithAvailability().map { CourierAvailability(it.courier.toDomain(), it.shiftOpen, it.availableForRoute) }
 
     override fun findOpenShift(courierId: UUID): Shift? = shiftJpa.findByCourierIdAndEndedAtIsNull(courierId)?.toDomain()
 

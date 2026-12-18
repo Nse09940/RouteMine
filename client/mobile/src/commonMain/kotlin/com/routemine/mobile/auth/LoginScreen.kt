@@ -31,11 +31,11 @@ internal fun LoginScreen(model: LoginViewModel, allowConnection: (String, (Boole
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Mark()
-            Text("RouteMine", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("RouteMine", color = PressedBlue, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Вход в систему", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Note("Диспетчер планирует доставки, курьер выполняет маршрут. Войдите под своей учётной записью.")
+            Note("Войдите в аккаунт диспетчера или курьера.")
         }
         Panel {
             if (session?.expired == true) Text("Сессия истекла. Войдите снова.", color = MaterialTheme.colorScheme.error)

@@ -12,10 +12,10 @@ internal class DeliveryViewModel(repository: DispatcherRepository) : CreationMod
     val history = MutableStateFlow<List<DeliveryEvent>>(emptyList())
 
     fun load() {
-        if (!request.value.canCheckCreation) runRequest("Загружаем заказы…") { items.value = repository.deliveries() }
+        if (!request.value.canCheckCreation) runRequest("Загружаем заказы…", blocking = false) { items.value = repository.deliveries() }
     }
 
-    fun loadDetails(id: String) = runRequest("Обновляем заказ…") {
+    fun loadDetails(id: String) = runRequest("Обновляем заказ…", blocking = false) {
         details.value = repository.delivery(id)
         history.value = repository.history(id)
     }

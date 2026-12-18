@@ -11,4 +11,6 @@ data class ProfileResponse(
     val role: UserRole,
     val courierId: UUID? = null,
     val shiftOpen: Boolean? = null,
+    val name: String? = null,
+    val maxWeightGrams: Long? = null,
 )

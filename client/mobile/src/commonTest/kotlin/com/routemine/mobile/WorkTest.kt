@@ -24,6 +24,29 @@ class WorkTest {
     private fun work(a: String, b: String) = Work(true, route, mapOf("a" to job("a", a), "b" to job("b", b)))
 
     @Test
+    fun overviewBecomesOneLegAtATime() {
+        val plan = route.copy(start = Point(55.73, 37.61))
+        val first = work("ASSIGNED", "ASSIGNED").copy(route = plan)
+        val overview = first.copy(route = plan.copy(status = "CONFIRMED"))
+        assertEquals(listOf("С", "1", "2", "3", "4"), overview.mapPins.map { it.label })
+        assertEquals(listOf("С", "1"), first.mapPins.map { it.label })
+        assertEquals(listOf("1"), work("ASSIGNED", "ASSIGNED").mapPins.map { it.label })
+        val second = work("PICKED_UP", "ASSIGNED").mapPins
+        assertEquals(listOf("1", "2"), second.map { it.label })
+        assertEquals("2", second.single { it.next }.label)
+        assertEquals(listOf("2", "3"), work("IN_TRANSIT", "PICKED_UP").mapPins.map { it.label })
+        assertTrue(work("DELIVERED", "DELIVERED").mapPins.isEmpty())
+    }
+
+    @Test
+    fun skippedAddressesCannotBecomeTheOrigin() {
+        val plan = route.copy(start = Point(55.73, 37.61))
+        val cancelled = work("CANCELLED", "ASSIGNED").copy(route = plan)
+        assertEquals(listOf("С", "2"), cancelled.mapPins.map { it.label })
+        assertEquals(listOf("2", "4"), work("PICKUP_FAILED", "PICKED_UP").mapPins.map { it.label })
+    }
+
+    @Test
     fun twoPickupsBeforeDropoff() {
         assertEquals("a", work("ASSIGNED", "ASSIGNED").current?.id)
         assertEquals("b", work("PICKED_UP", "ASSIGNED").current?.id)

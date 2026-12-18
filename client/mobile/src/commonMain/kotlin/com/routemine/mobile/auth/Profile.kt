@@ -9,4 +9,6 @@ data class Profile(
     val courierId: String? = null,
     val shiftOpen: Boolean? = null,
     val userId: String? = null,
+    val name: String? = null,
+    val maxWeightGrams: Long? = null,
 )

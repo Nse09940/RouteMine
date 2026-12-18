@@ -61,11 +61,14 @@ class RouteMineApiIntegrationTest @Autowired constructor(
             .andExpect(jsonPath("$.courierId").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.shiftOpen").doesNotHaveJsonPath())
 
+        mvc.perform(get("/api/v1/me/stats")).andExpect(status().isUnauthorized)
         val courier = createCourier(dispatcher, "Profile")
         mvc.perform(get("/api/v1/me").bearer(courier.token))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.role").value("COURIER"))
             .andExpect(jsonPath("$.courierId").value(courier.id))
+            .andExpect(jsonPath("$.name").value("Profile"))
+            .andExpect(jsonPath("$.maxWeightGrams").value(10000))
             .andExpect(jsonPath("$.shiftOpen").value(true))
         mvc.perform(post("/api/v1/couriers/me/shifts/close").bearer(courier.token)).andExpect(status().isOk)
         mvc.perform(get("/api/v1/me").bearer(courier.token))
@@ -94,6 +97,7 @@ class RouteMineApiIntegrationTest @Autowired constructor(
         for (id in listOf(neverStarted, closed, open)) {
             val row = rows.single { it["id"] == id.toString() }
             assertEquals(id == open, row["shiftOpen"])
+            assertEquals(id == open, row["availableForRoute"])
         }
     }
 
@@ -107,6 +111,9 @@ class RouteMineApiIntegrationTest @Autowired constructor(
         assertEquals(false, expectSingleQuery { routes.hasActiveRoute(courierId) })
         mvc.perform(post("/api/v1/route-plans/$routeId/confirm").bearer(dispatcher)).andExpect(status().isOk)
         assertEquals(true, expectSingleQuery { routes.hasActiveRoute(courierId) })
+        val body = mvc.perform(get("/api/v1/couriers").bearer(dispatcher)).andReturn().response.contentAsString
+        val rows: List<Map<String, Any>> = JsonPath.read(body, "$")
+        assertEquals(false, rows.single { it["id"] == courier.id }["availableForRoute"])
     }
 
     @Test
@@ -183,6 +190,14 @@ class RouteMineApiIntegrationTest @Autowired constructor(
     @Test
     fun `complete delivery route lifecycle`() {
         val dispatcherToken = login("dispatcher", "dispatcher-pass")
+        fun totals(): Pair<Int, Int> {
+            val body = mvc.perform(get("/api/v1/me/stats").bearer(dispatcherToken))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.delivered").doesNotHaveJsonPath())
+                .andReturn().response.contentAsString
+            return Pair(JsonPath.read(body, "$.created"), JsonPath.read(body, "$.assigned"))
+        }
+        val before = totals()
         val courier = createCourier(dispatcherToken, "Alex Courier")
         val first = createDelivery(dispatcherToken, "1111", 55.751, 37.610, 55.760, 37.620)
         val second = createDelivery(dispatcherToken, "2222", 55.752, 37.611, 55.761, 37.621)
@@ -222,6 +237,18 @@ class RouteMineApiIntegrationTest @Autowired constructor(
         mvc.perform(post("/api/v1/courier/routes/$routeId/complete").bearer(courier.token))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("COMPLETED"))
+
+        assertEquals((before.first + 2) to (before.second + 2), totals())
+        mvc.perform(get("/api/v1/me/stats").bearer(courier.token))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.delivered").value(2))
+            .andExpect(jsonPath("$.completedRoutes").value(1))
+            .andExpect(jsonPath("$.returned").value(0))
+            .andExpect(jsonPath("$.created").doesNotHaveJsonPath())
+        val other = createCourier(dispatcherToken, "Another Courier")
+        mvc.perform(get("/api/v1/me/stats?courierId=${courier.id}").bearer(other.token))
+            .andExpect(jsonPath("$.delivered").value(0))
+            .andExpect(jsonPath("$.completedRoutes").value(0))
 
         mvc.perform(get("/api/v1/deliveries/${first.id}/history").bearer(dispatcherToken))
             .andExpect(status().isOk)
@@ -428,6 +455,9 @@ class RouteMineApiIntegrationTest @Autowired constructor(
         closeShift(courier).andExpect(status().isConflict)
         transition(courier, order.id, "return").andExpect(status().isOk)
         closeShift(courier).andExpect(status().isOk)
+        mvc.perform(get("/api/v1/me/stats").bearer(courier.token))
+            .andExpect(jsonPath("$.returned").value(1))
+            .andExpect(jsonPath("$.delivered").value(0))
     }
 
     @Test
